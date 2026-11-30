@@ -15,3 +15,7 @@ El [índice de trazas del Anexo B](fixtures/baseline/README.md) contiene la lín
 ## Auditoría del laboratorio
 
 SQLite registra los eventos de MFA junto con las decisiones de la aplicación. Para exportar la evidencia de la ejecución, usar `sudo docker compose exec -T app python -m tools.export_audit`. El archivo `/data/audit/events.jsonl` se regenera desde SQLite conservando un registro por evento. Los eventos de una misma verificación comparten `correlation_id`.
+
+## Guías del SOC
+
+La [guía G-MFA](guides/G-MFA.md) documenta cómo interpretar una solicitud, un rechazo y un asiento de transferencia. Después de exportar la auditoría, usar `sudo docker compose exec -T app python -m tools.retrieve_guide`. El comando toma la correlación más reciente y admite `--correlation-id` para elegir otra.

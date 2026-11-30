@@ -9,6 +9,8 @@ RUN python -m pip install --no-cache-dir -r requirements.txt \
 COPY app.py .
 COPY bank ./bank
 COPY tools ./tools
+COPY soc ./soc
+COPY guides ./guides
 COPY fixtures/demo.json ./fixtures/demo.json
 USER soc
 ENV STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
