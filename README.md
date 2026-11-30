@@ -91,9 +91,21 @@ Abre [http://127.0.0.1:8501](http://127.0.0.1:8501).
 | [Línea base EV6](fixtures/baseline/README.md) | Cuatro escenarios sintéticos previos a los controles. |
 | [Regresión de controles](tools/regression_c17.py) | Ocho resultados verificados en EC2. Un bloqueo y una operación legítima por control. |
 | [Consultas de evaluación](fixtures/evaluation/C19-consultas.json) | Doce consultas con la respuesta esperada y los eventos de referencia. |
-| [Resultados C20](docs/evidencias/C20-evaluacion-soc.md) | Medición de la versión original, previa al cambio del panel y del formato de salida. |
+| [Resultados C20](docs/evidencias/C20-evaluacion-soc.md) | Medición original, revisión humana y remedición de la versión de demostración. |
 
-La medición original de C20 obtuvo **9/12** resultados técnicos, **5/8** pares de citas correctos y **4/4** abstenciones. Los tiempos de Q01 fueron **42,41 s en frío** y **28,68 s de mediana en caliente**. El registro conserva los tres fallos de formato observados antes del ajuste. La evaluación de la versión actual distingue los informes verificados, las recomendaciones de Ollama y las que usaron la guía de respaldo.
+### Remedición de la versión de demostración
+
+El 30 de noviembre de 2026 se repitieron las 12 consultas de C19-v1 con `qwen3:1.7b` en una EC2 `m5.large`. La versión evaluada ([`d90be32`](https://github.com/marKoGit13/soc-g7-lab/commit/d90be329147d6e9e4664a5369097fffcc898a6a7)) cumplió las cinco metas técnicas.
+
+| Indicador | Resultado | Meta |
+| --- | --- | --- |
+| Resultado técnico correcto | 12 de 12 | Al menos 10 de 12 |
+| Evento y sección de guía correctos | 8 de 8 | Al menos 7 de 8 |
+| Abstención ante evidencia incompleta | 4 de 4 | 4 de 4 |
+| Latencia en frío de Q01 | 22,73 s | Hasta 60 s |
+| Mediana en caliente de Q01 | 3,24 s | Hasta 20 s |
+
+Ollama generó las **8 de 8** recomendaciones y la aplicación usó la guía de respaldo en **0 de 8** casos. La mediana en caliente corresponde a tres repeticiones de Q01. Queda pendiente la revisión humana de las recomendaciones de esta corrida.
 
 ### Pruebas y registros
 

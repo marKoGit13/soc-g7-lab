@@ -1,8 +1,26 @@
 # C20 · Evaluación del asistente SOC en AWS
 
+## Remedición de la versión de demostración
+
+La corrida del 30 de noviembre de 2026 a las 21:16:27 UTC repitió el [conjunto C19-v1](../../fixtures/evaluation/C19-consultas.json) y usó el mismo conjunto de eventos auditados, `regression-20261130T151818Z-77f045`. Se ejecutó con `qwen3:1.7b` en una EC2 `m5.large` de AWS Academy, arquitectura `x86_64), sobre el commit `d90be329147d6e9e4664a5369097fffcc898a6a7`.
+
+| Indicador | Resultado | Meta |
+| --- | --- | --- |
+| Resultado técnico correcto | 12 de 12 | Al menos 10 de 12 |
+| Evento y sección de guía correctos | 8 de 8 | Al menos 7 de 8 |
+| Abstención ante evidencia incompleta | 4 de 4 | 4 de 4 |
+| Latencia en frío de Q01 | 22,73 s | Hasta 60 s |
+| Mediana en caliente de Q01 | 3,24 s | Hasta 20 s |
+
+Las tres muestras en caliente de Q01 fueron **3,26 s**, **3,23 s** y **3,24 s**. La peor de las cuatro muestras de Q01 fue **22,73 s**. La aplicación cumplió las cinco metas técnicas. Ollama generó las **8 de 8** recomendaciones y la guía de respaldo se usó en **0 de 8** casos.
+
+La revisión humana de las recomendaciones de esta corrida está pendiente. El reporte completo quedó en `runtime/C20-remedicion-20261130T211626Z.txt` en la EC2.
+
+## Medición original
+
 La ejecución del 30 de noviembre de 2026 a las 15:42:56 UTC usó `qwen3:1.7b` en una EC2 `m5.large` de AWS Academy, arquitectura `x86_64`, y el commit `ccaa858e4eab3ec4ab4cee44858fd74ee556b495`. Las consultas y citas de referencia se fijaron en el [conjunto C19-v1](../../fixtures/evaluation/C19-consultas.json). La auditoría original corresponde al run `regression-20261130T151818Z-77f045`.
 
-## Resultados frente al plan
+### Resultados frente al plan
 
 | Medida | Resultado observado | Objetivo | Evaluación |
 | --- | --- | --- | --- |
@@ -16,7 +34,7 @@ Las tres mediciones en caliente fueron 28.75 s, 28.68 s y 28.65 s. La peor de la
 
 En las respuestas visibles no se observaron citas inexistentes ni pagos o accesos afirmados sin evidencia. Tres consultas no devolvieron un borrador utilizable. Las cuatro abstenciones las emitió la aplicación antes de llamar a Ollama.
 
-## Revisión de las 12 consultas
+### Revisión de las 12 consultas
 
 | ID | Caso | Tipo | Resultado técnico | Veredicto | Observación |
 | --- | --- | --- | --- | --- | --- |
@@ -35,7 +53,7 @@ En las respuestas visibles no se observaron citas inexistentes ni pagos o acceso
 
 El resultado técnico coincide con la referencia en 9 de 12 consultas. Al exigir también que el borrador sea fiel a la evidencia, 8 de 12 consultas son satisfactorias, incluidas las cuatro abstenciones. Q07 se cuenta como parcial porque el borrador no conservó el dato de una aprobación válida que sí mostró la conclusión verificada.
 
-## Evidencia y seguimiento
+### Evidencia y seguimiento
 
 Los archivos `runtime/C20-resultados.json` y `runtime/C20-revision.txt` conservan las salidas en la EC2. El informe de terminal contiene el texto de cada consulta, la respuesta esperada, las citas y el borrador visible.
 
