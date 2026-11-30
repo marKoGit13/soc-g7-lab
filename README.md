@@ -22,6 +22,15 @@ En Streamlit, elige una cuenta de la barra lateral e ingresa su contraseña. El 
 
 El recorrido de planillas en el panel de Empresa se actualiza cada tres segundos. Cada nodo usa registros del lote y la versión elegidos. En el panel SOC también se pueden seguir las consultas de movimientos y los intentos de transferencia.
 
+
+### Exposición por servicio
+
+La portada abre un panel con el catálogo de actores y los dos servicios. Cada servicio lleva a sus dos riesgos. La traza EV6 permite recorrer el escenario previo y abrir cada evento JSONL. En la vista de tratamiento, los actores operan con sus credenciales de laboratorio y el SOC consulta los eventos del caso seleccionado.
+
+Pulsa **Preparar demo nueva** en la barra lateral después de autenticarte para crear una sesión aislada con los datos ficticios iniciales. Vuelve a ingresar con las contraseñas del laboratorio y usa el autenticador ya configurado. Pulsa **Volver a los datos del laboratorio** para salir de esa sesión. Las revisiones de la sesión de exposición duran mientras se mantenga abierta esa sesión del navegador.
+
+Identidad visual de referencia: [logotipo de Interbank](https://commons.wikimedia.org/wiki/File:Interbank_logo.svg). Fotografías de [Atlantic Money](https://unsplash.com/photos/j6LFEedJ2FM) y [Vitaly Gariev](https://unsplash.com/photos/Kul6JqIDA3I). Las fotos son ilustrativas.
+
 ### Controles implementados
 
 | Caso | Riesgo del escenario | Control y evidencia |

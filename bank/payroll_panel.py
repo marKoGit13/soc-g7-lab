@@ -3,6 +3,7 @@ from sqlite3 import Error as DatabaseError
 
 import streamlit as st
 
+from bank.db import current_database_path, database_scope
 from bank.payroll import REQUIRED_APPROVALS, list_batches, perform_action
 from soc.workflow import payroll_flow
 from ui import render_flow
@@ -56,13 +57,16 @@ def _perform_and_refresh(user_id, batch_id, version, action, **parameters):
 
 
 @st.fragment(run_every="3s")
-def _live_flow(user_id, batch_id, version):
-    render_flow(f"Recorrido de {batch_id} · versión {version}", payroll_flow(user_id, batch_id, version))
+def _live_flow(user_id, batch_id, version, database_path):
+    with database_scope(database_path):
+        stages = payroll_flow(user_id, batch_id, version)
+    render_flow(f"Recorrido de {batch_id} · versión {version}", stages)
 
 
-def render_payroll_panel(user_id, role):
+def render_payroll_panel(user_id, role, *, batch_filter=None):
     st.header("Banca Empresas")
-    batches = {batch["id"]: batch for batch in list_batches(user_id)}
+    batches = {batch["id"]: batch for batch in list_batches(user_id)
+               if batch_filter is None or batch["id"] == batch_filter}
     if not batches:
         st.info("No hay lotes disponibles para tu usuario.")
         return
@@ -76,7 +80,7 @@ def render_payroll_panel(user_id, role):
     state.metric("Estado", STATE_NAME[batch["status"]])
     approvals.metric("Aprobaciones válidas", f"{batch['approvals']}/{REQUIRED_APPROVALS}")
     total.metric("Importe total", _soles(sum(item["amount_cents"] for item in batch["items"])))
-    _live_flow(user_id, batch_id, version)
+    _live_flow(user_id, batch_id, version, current_database_path())
 
     with st.expander("Beneficiarios y montos", expanded=True):
         st.dataframe([

@@ -1,13 +1,22 @@
 from decimal import Decimal
+from pathlib import Path
 from sqlite3 import Error as DatabaseError
 
 import streamlit as st
 
+from bank.audit import AUDIT_PATH
+from bank.db import database_scope
+from bank.demo import prepare_demo
 from bank.identity import authenticate
 from bank.movements import list_movements
 from bank.payroll import PAYROLL_ROLES
 from bank.payroll_panel import render_payroll_panel
 from bank.transfer_mfa import confirm_transfer, request_challenge, transfer_for_client
+from demo_ui import (
+    actor_block, brand_header, footer, landing, navigate, service_overview, service_page,
+    show_baseline, show_integrity_evidence, show_personal_flow, show_treatment_intro,
+)
+from soc.catalogue import CASES, SERVICES
 from soc.panel import render_soc_panel
 from ui import apply_styles
 
@@ -22,6 +31,15 @@ ACCOUNTS = (
 )
 
 
+NAVIGATION_KEYS = ("entered", "service_id", "case_id", "account_panel", "demo_workspace", "batch_hint", "demo_stage")
+
+
+def clear_credentials():
+    navigation = {key: st.session_state[key] for key in NAVIGATION_KEYS if key in st.session_state}
+    st.session_state.clear()
+    st.session_state.update(navigation)
+
+
 def sign_in(user_id, password):
     try:
         account = authenticate(user_id, password)
@@ -32,11 +50,8 @@ def sign_in(user_id, password):
         st.error("Usuario o contraseña incorrectos.")
         return
 
-    selected_batch = st.session_state.get("batch_hint")
-    st.session_state.clear()
+    clear_credentials()
     st.session_state.account = account
-    if selected_batch:
-        st.session_state.batch_hint = selected_batch
     st.rerun()
 
 
@@ -135,38 +150,137 @@ def render_transfer(user_id):
             }[result])
 
 
-st.set_page_config(page_title="SOC G7 · Laboratorio bancario", layout="wide", initial_sidebar_state="expanded")
-apply_styles()
-account = st.session_state.get("account")
-with st.sidebar:
+def render_navigation(account, workspace):
+    actor_block()
+    st.subheader("Servicios")
+    for service, (label, name, _) in SERVICES.items():
+        if st.button(f"{label} · {name}", key=f"side-{service}", width="stretch"):
+            navigate(service=service)
+    if st.button("Ver ambos servicios", width="stretch"):
+        navigate()
+
+    st.divider()
     if account:
-        st.caption(f"{account[0]} · {account[1].capitalize()}")
-        if st.button("Cerrar sesión", width="stretch"):
-            st.session_state.clear()
+        st.caption(f"Sesión de {account[0]} · {account[1].capitalize()}")
+        personal, logout = st.columns(2)
+        if personal.button("Mi panel", width="stretch"):
+            navigate(account_panel=True)
+        if logout.button("Salir", width="stretch"):
+            clear_credentials()
             st.rerun()
-    account_switcher(account)
 
-if account is None:
-    st.title("Asistente SOC")
-    st.write("Laboratorio de banca simulada y revisión de eventos de seguridad.")
-    st.info("Elige una cuenta en la barra lateral para ingresar con su contraseña.")
-    with st.expander("Ingresar con identificador"):
-        with st.form("login", clear_on_submit=True):
-            username = st.text_input("Usuario", max_chars=32)
-            password = st.text_input("Contraseña", type="password", max_chars=256)
-            if st.form_submit_button("Iniciar sesión", type="primary"):
-                sign_in(username, password)
-    st.stop()
+    with st.expander("Ingresar o cambiar cuenta", expanded=account is None or bool(st.session_state.get("switch_to"))):
+        account_switcher(account)
+        with st.popover("Usar otro identificador"):
+            with st.form("login", clear_on_submit=True):
+                username = st.text_input("Usuario de laboratorio", max_chars=32)
+                password = st.text_input("Contraseña", type="password", max_chars=256)
+                if st.form_submit_button("Iniciar sesión", type="primary"):
+                    sign_in(username, password)
 
-user_id, role = account
-if role == "analista":
-    render_soc_panel(user_id)
-elif role in PAYROLL_ROLES:
-    render_payroll_panel(user_id, role)
-elif role == "cliente":
-    st.header("Banca Personas")
-    movements, transfer = st.tabs(["Movimientos", "Transferencia"])
-    with movements:
-        render_movements(user_id)
-    with transfer:
-        render_transfer(user_id)
+    if workspace:
+        st.caption("Sesión de exposición activa")
+        if st.button("Volver a los datos del laboratorio", width="stretch"):
+            clear_credentials()
+            st.session_state.pop("demo_workspace", None)
+            st.rerun()
+
+    if account and st.button("Preparar demo nueva", width="stretch"):
+        try:
+            fresh = prepare_demo()
+        except (DatabaseError, OSError, ValueError, KeyError):
+            st.error("No se pudo preparar la sesión. Comprueba las cuentas del laboratorio.")
+        else:
+            clear_credentials()
+            st.session_state.demo_workspace = fresh
+            st.rerun()
+
+
+def account_content(account, audit_path, *, case_id=None):
+    if account is None:
+        st.info("Ingresa con una cuenta del laboratorio desde la barra lateral.")
+        return
+
+    user_id, role = account
+    if role == "analista":
+        render_soc_panel(user_id, case_id=case_id, audit_path=audit_path)
+        return
+
+    case = CASES.get(case_id)
+    if role in PAYROLL_ROLES and (case is None or case_id.startswith("S2")):
+        render_payroll_panel(user_id, role, batch_filter=case.object_id if case else None)
+    elif role == "cliente" and (case is None or case_id.startswith("S1")):
+        if case_id == "S1-R1":
+            render_transfer(user_id)
+        elif case_id == "S1-R2":
+            render_movements(user_id)
+        else:
+            st.header("Banca Personas")
+            movements, transfer = st.tabs(["Movimientos", "Transferencia"])
+            with movements:
+                render_movements(user_id)
+            with transfer:
+                render_transfer(user_id)
+        if case_id:
+            show_personal_flow(user_id, case_id)
+    else:
+        st.info("Cambia a uno de los actores de este caso en la barra lateral para ejecutar el tratamiento.")
+
+
+def render_app():
+    if not st.session_state.get("entered"):
+        landing()
+        footer()
+        return
+
+    account = st.session_state.get("account")
+    workspace = st.session_state.get("demo_workspace")
+    root = Path(workspace.name) if workspace else None
+    audit_path = root / "audit.jsonl" if root else AUDIT_PATH
+    with database_scope(root / "soc.sqlite3" if root else None):
+        navigation, content = st.columns([1.15, 3.4], gap="large")
+        with navigation:
+            render_navigation(account, workspace)
+        with content:
+            render_content(account, audit_path)
+    footer()
+
+
+def render_content(account, audit_path):
+    brand_header()
+    service = st.session_state.get("service_id")
+    case_id = st.session_state.get("case_id")
+    if st.session_state.get("account_panel"):
+        account_content(account, audit_path)
+    elif case_id:
+        case = CASES[case_id]
+        if st.button(f"Volver a {SERVICES[service][1]}", key="back-service"):
+            navigate(service=service)
+        st.caption(f"{case_id} · {case.object_id}")
+        st.title(case.title)
+        stages = ("Escenario previo", "Tratamiento en vivo")
+        stage_key = f"stage-{case_id}"
+
+        def save_stage():
+            st.session_state.demo_stage = st.session_state[stage_key]
+
+        mode = st.radio("Etapa de la exposición", stages,
+                        index=stages.index(st.session_state.get("demo_stage", stages[0])),
+                        horizontal=True, key=stage_key, on_change=save_stage)
+        if mode == "Escenario previo":
+            show_baseline(case)
+        else:
+            with st.expander("Pasos del tratamiento", expanded=not account):
+                show_treatment_intro(case)
+            if case_id == "S2-R2":
+                show_integrity_evidence()
+            account_content(account, audit_path, case_id=case_id)
+    elif service:
+        service_page(service)
+    else:
+        service_overview()
+
+
+st.set_page_config(page_title="Asistente SOC · Laboratorio bancario", layout="wide")
+apply_styles()
+render_app()
