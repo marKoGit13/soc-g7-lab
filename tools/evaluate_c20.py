@@ -102,7 +102,11 @@ def run(args):
     warm = [evaluate(*inputs[0], f"en caliente {index}") for index in range(1, 4)]
     records = [cold] + [evaluate(query, event, "evaluación") for query, event in inputs[1:]]
     samples = [
-        {"seconds": record["seconds"], "usable": record["analysis"] is not None, "error": record["error"]}
+        {
+            "seconds": record["seconds"],
+            "usable": bool(record["analysis"] and record["analysis"]["generated"]),
+            "error": record["error"] or (record["analysis"] or {}).get("diagnostic"),
+        }
         for record in [cold, *warm]
     ]
     warm_times = [sample["seconds"] for sample in samples[1:] if sample["usable"]]
@@ -150,6 +154,10 @@ def report():
         f"Citas {sum(row['citations_match'] for row in rows)}/8 | "
         f"Abstención {sum(row['abstained'] for row in rows)}/4"
     )
+    if any("generated" in (row["analysis"] or {}) for row in rows):
+        generated = sum(bool((row["analysis"] or {}).get("generated")) for row in rows)
+        fallback = sum((row["analysis"] or {}).get("generated") is False for row in rows)
+        print(f"Recomendación de Ollama {generated}/8 | Respaldo de guía {fallback}/8")
     print("Veredicto humano pendiente.")
 
     for row in rows:
@@ -165,7 +173,13 @@ def report():
             analysis = row["analysis"]
             print(f"Verificado: {analysis['verified_fact']}")
             print(f"Citas devueltas: [{analysis['event_id']}] {analysis['guide_citation']}")
-            print(f"Borrador: {analysis['summary']}")
+            if "generated" in analysis:
+                source = "Ollama" if analysis["generated"] else "Guía aplicada"
+                print(f"Fuente del siguiente paso: {source}")
+                if analysis["diagnostic"]:
+                    print(f"Diagnóstico: {analysis['diagnostic']}")
+            else:
+                print(f"Borrador: {analysis['summary']}")
             if analysis["uncertainty"]:
                 print(f"Incertidumbre: {analysis['uncertainty']}")
             print(f"Siguiente paso: {analysis['next_step']}")

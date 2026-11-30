@@ -1,0 +1,11 @@
+.git
+runtime
+.venv
+.env*
+!.env.example
+**/__pycache__
+**/*.pem
+**/*.ppk
+**/*.key
+**/*.sqlite*
+**/*.db*

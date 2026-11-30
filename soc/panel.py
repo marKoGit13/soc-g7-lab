@@ -6,93 +6,150 @@ import streamlit as st
 from bank.audit import export_audit
 from soc.analysis import AnalysisError, analyze_case
 from soc.retrieval import read_events, retrieve_sections
-from soc.reviews import VERDICTS, list_reviews, save_review
+from soc.reviews import VERDICTS, list_reviews, mark_analyzed, save_review
+from soc.workflow import decision_flow, payroll_flow
+from ui import render_flow
+
+CASE_NAMES = {
+    "S1-R1": "Transferencia MFA", "S1-R2": "Consulta de movimientos",
+    "S2-R1": "Doble aprobación", "S2-R2": "Integridad de planilla",
+}
+
+
+def incident_label(trace):
+    event = trace[-1]
+    name = CASE_NAMES.get(event["case_id"], event["case_id"])
+    target = event.get("object_id") or "Sin objeto"
+    time = event["ts_utc"].replace("T", " ").removesuffix("Z")
+    return f"{name} · {target} · {time} UTC · {event['action']}"
+
+
+def render_evidence(trace, sections):
+    detail, guides = st.tabs(["Eventos", "Guías recuperadas"])
+    with detail:
+        st.dataframe([
+            {"Hora UTC": event.get("ts_utc", ""), "Evento": event.get("action", ""),
+             "Actor": event.get("actor_id", ""), "Motivo": event.get("reason_code", ""),
+             "ID": event.get("event_id", "")}
+            for event in trace
+        ], hide_index=True)
+        hashes = [
+            {"Evento": event["event_id"], "Versión": event.get("version", ""),
+             "Huella aprobada": event.get("approved_sha256", ""),
+             "Huella recalculada": event.get("observed_sha256", "")}
+            for event in trace if event.get("approved_sha256") or event.get("observed_sha256")
+        ]
+        if hashes:
+            with st.expander("Huellas de integridad"):
+                st.dataframe(hashes, hide_index=True)
+    with guides:
+        for section in sections:
+            with st.expander(section.citation):
+                st.markdown(section.text)
+        if not sections:
+            st.caption("Sin secciones pertinentes para este evento.")
+
+
+def render_analysis(analyst_id, analysis):
+    with st.container(border=True):
+        st.subheader("Informe SOC")
+        st.write(analysis.verified_fact)
+        st.code(f"[{analysis.event_id}]  {analysis.guide_citation}", language=None, wrap_lines=True)
+        st.markdown("**Siguiente paso**")
+        st.text(analysis.next_step)
+        if analysis.generated:
+            st.caption(f"Recomendación seleccionada por {analysis.model}")
+        else:
+            st.warning(f"Recomendación de la guía aplicada. {analysis.diagnostic}")
+    with st.form(f"review-{analysis.id}"):
+        verdict = st.selectbox("Veredicto humano", options=list(VERDICTS), format_func=VERDICTS.__getitem__)
+        note = st.text_area("Nota del analista", max_chars=1000)
+        if st.form_submit_button("Guardar veredicto", type="primary"):
+            try:
+                created = save_review(analyst_id, analysis, verdict, note)
+            except (DatabaseError, PermissionError):
+                st.error("El veredicto no se pudo guardar.")
+            else:
+                st.session_state.review_notice = "Veredicto guardado." if created else "Este análisis ya tiene un veredicto."
+                st.rerun()
 
 
 def render_soc_panel(analyst_id):
-    st.subheader("Panel SOC")
-    if st.button("Actualizar auditoría"):
+    st.header("Panel SOC")
+    refresh = st.button("Actualizar auditoría")
+    if refresh or not st.session_state.get("audit_loaded"):
         try:
-            count = export_audit()
+            export_audit()
         except (OSError, DatabaseError):
-            st.error("La auditoría no se pudo actualizar.")
+            st.warning("La auditoría no se pudo actualizar.")
         else:
-            st.caption(f"{count} eventos disponibles.")
+            st.session_state.audit_loaded = True
 
     try:
         events = read_events()
     except (OSError, json.JSONDecodeError):
         st.info("Pulsa «Actualizar auditoría» para cargar los eventos.")
         return
-    if not events:
+
+    traces, analyzed = {}, set()
+    for event in events:
+        if event["action"] == "soc_analyzed":
+            analyzed.add(event["correlation_id"])
+        else:
+            traces.setdefault(event["correlation_id"], []).append(event)
+    if not traces:
         st.info("La auditoría aún no contiene eventos.")
         return
 
-    traces = {}
-    for event in events:
-        traces.setdefault(event["correlation_id"], []).append(event)
-    correlation_id = st.selectbox("Incidente por correlación", options=list(reversed(traces)))
+    options = list(reversed(traces))
+    hint = st.session_state.get("batch_hint")
+    default = next((index for index, key in enumerate(options)
+                    if hint and traces[key][-1].get("object_id") == hint), 0)
+    correlation_id = st.selectbox("Incidente", options=options, index=default,
+                                  format_func=lambda key: incident_label(traces[key]), key="soc_incident")
     trace = traces[correlation_id]
     sections = retrieve_sections(trace)
-
-    with st.expander("Eventos de auditoría", expanded=True):
-        st.dataframe([
-            {key: event.get(key, "") for key in
-             ("event_id", "ts_utc", "action", "reason_code", "resulting_state")}
-            for event in trace
-        ], hide_index=True)
-    hashes = [
-        {"Evento": event["event_id"], "Versión": event.get("version", ""),
-         "Huella aprobada": event.get("approved_sha256", ""),
-         "Huella recalculada": event.get("observed_sha256", "")}
-        for event in trace if event.get("approved_sha256") or event.get("observed_sha256")
-    ]
-    if hashes:
-        with st.expander("Huellas de integridad"):
-            st.dataframe(hashes, hide_index=True)
-
-    if sections:
-        with st.expander("Secciones recuperadas"):
-            for section in sections:
-                st.code(section.citation, language=None)
-                st.markdown(section.text)
-
     evidence_key = tuple(event["event_id"] for event in trace)
-    if st.button("Analizar incidente"):
-        st.session_state.pop("soc_analysis", None)
-        try:
-            with st.spinner("Analizando evidencia con Ollama…"):
-                analysis = analyze_case(trace, sections)
-        except AnalysisError as error:
-            st.warning(str(error))
-        else:
-            st.session_state.soc_analysis = (evidence_key, analysis)
-
     saved = st.session_state.get("soc_analysis")
-    if saved and saved[0] == evidence_key:
-        analysis = saved[1]
-        st.subheader("Resultado verificado")
-        st.write(analysis.verified_fact)
-        st.code(f"[{analysis.event_id}]  {analysis.guide_citation}", language=None)
-        st.subheader("Borrador de Ollama")
-        st.text(analysis.summary)
-        if analysis.uncertainty:
-            st.text(f"Incertidumbre: {analysis.uncertainty}")
-        st.text(f"Siguiente paso sugerido: {analysis.next_step}")
-        st.caption(analysis.model)
-
-        with st.form(f"review-{analysis.id}"):
-            verdict = st.selectbox("Veredicto humano", options=list(VERDICTS), format_func=VERDICTS.__getitem__)
-            note = st.text_area("Nota del analista", max_chars=1000)
-            if st.form_submit_button("Guardar veredicto"):
-                try:
-                    created = save_review(analyst_id, analysis, verdict, note)
-                except (DatabaseError, PermissionError):
-                    st.error("El veredicto no se pudo guardar.")
-                else:
-                    st.success("Veredicto guardado." if created else "Este análisis ya tiene un veredicto.")
-
+    analysis = saved[1] if saved and saved[0] == evidence_key else None
     reviews = list_reviews(correlation_id)
+    flow = st.empty()
+    last = trace[-1]
+
+    def show_flow(running=False):
+        with flow.container():
+            if last.get("version") and last["case_id"] in {"S2-R1", "S2-R2"}:
+                stages = payroll_flow(analyst_id, last["object_id"], last["version"],
+                                      correlation_id=correlation_id, running=running)
+            else:
+                stages = decision_flow(trace, bool(analysis) or correlation_id in analyzed, bool(reviews), running)
+            render_flow("Recorrido del incidente", stages)
+
+    show_flow()
+    render_evidence(trace, sections)
+    if st.button("Analizar incidente", type="primary"):
+        st.session_state.pop("soc_analysis", None)
+        analysis = None
+        show_flow(running=True)
+        preview = st.empty()
+        with st.spinner("Verificando la evidencia y consultando Ollama…"):
+            try:
+                analysis = analyze_case(trace, sections, on_progress=preview.text)
+            except AnalysisError as error:
+                st.warning(str(error))
+            else:
+                st.session_state.soc_analysis = (evidence_key, analysis)
+                try:
+                    mark_analyzed(analyst_id, analysis)
+                except (DatabaseError, PermissionError):
+                    st.warning("No se pudo registrar esta etapa del recorrido.")
+        preview.empty()
+        show_flow()
+
+    if notice := st.session_state.pop("review_notice", None):
+        st.success(notice)
+    if analysis:
+        render_analysis(analyst_id, analysis)
     if reviews:
         with st.expander("Revisiones registradas"):
             st.dataframe([dict(review) for review in reviews], hide_index=True)

@@ -1,11 +1,13 @@
+import json
 import unittest
+from io import BytesIO
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from bank.db import SCHEMA_PATH, connect
-from soc.analysis import AnalysisError, analyze_case
+from soc.analysis import AnalysisError, RECOMMENDATIONS, analyze_case
 from soc.retrieval import retrieve_sections
 from soc.reviews import list_reviews, save_review
 
@@ -21,33 +23,56 @@ class SocAnalysisTest(unittest.TestCase):
              "reason_code": "missing", "resulting_state": "pending"},
         ]
         self.sections = retrieve_sections(self.trace)
-        self.answer = {
-            "resumen": "La confirmación se rechazó porque faltó el código.",
-            "resultado": "rechazada", "evento": "E1", "guia": "G1",
-            "incertidumbre": "", "siguiente_paso": "Revisar eventos de la misma correlación.",
-        }
+        self.step = RECOMMENDATIONS["mfa_denied"][1]
+        self.answer = {"paso": self.step}
 
     def test_resolves_event_and_guide_citations(self):
-        with patch("soc.analysis._generate", return_value=("qwen3:1.7b", self.answer)) as model:
+        with patch("soc.analysis._generate", return_value=self.answer) as model:
             result = analyze_case(self.trace, self.sections)
         self.assertEqual(result.event_id, "evt-deny")
         self.assertEqual(result.guide_citation, "[G-MFA §verificación]")
         self.assertIn("faltó el código", result.verified_fact)
-        self.assertEqual(model.call_args.args[0]["format"]["properties"]["evento"]["enum"], ["E1"])
+        self.assertTrue(result.generated)
+        self.assertEqual(result.next_step, self.step)
+        payload = model.call_args.args[0]
+        self.assertTrue(payload["stream"])
+        self.assertEqual(payload["format"]["required"], ["paso"])
 
-    def test_rejects_unknown_or_irrelevant_citations(self):
-        for key, value in (("evento", "E9"), ("evento", "E2"), ("guia", "G9")):
-            with self.subTest(key=key, value=value):
-                with patch("soc.analysis._generate", return_value=("qwen3:1.7b", {**self.answer, key: value})):
-                    with self.assertRaisesRegex(AnalysisError, "citas"):
-                        analyze_case(self.trace, self.sections)
+    def test_falls_back_for_unapproved_fields_or_recommendations(self):
+        cases = [None, {"paso": []}, {"paso": "Pago aceptado."}, {"paso": self.step, "cita": "E9"}]
+        for output in cases:
+            with self.subTest(output=output), patch("soc.analysis._generate", return_value=output):
+                result = analyze_case(self.trace, self.sections)
+            self.assertFalse(result.generated)
+            self.assertEqual(result.result, "rechazada")
+            self.assertEqual(result.next_step, RECOMMENDATIONS["mfa_denied"][0])
+            self.assertEqual(result.event_id, "evt-deny")
 
-    def test_rejects_unsupported_result_and_inline_citation(self):
-        for key, value in (("resultado", "registrada"), ("resumen", "Texto [evt-inventado].")):
-            with self.subTest(key=key):
-                with patch("soc.analysis._generate", return_value=("qwen3:1.7b", {**self.answer, key: value})):
-                    with self.assertRaises(AnalysisError):
-                        analyze_case(self.trace, self.sections)
+    def test_ndjson_stream_reveals_only_an_allowed_prefix(self):
+        output = json.dumps(self.answer, ensure_ascii=False)
+        frames = [
+            {"response": output[:20], "done": False, "thinking": "Texto que no se publica."},
+            {"response": output[20:35], "done": False},
+            {"response": output[35:], "done": True, "done_reason": "stop"},
+        ]
+        stream = BytesIO("".join(json.dumps(frame) + "\n" for frame in frames).encode("utf-8"))
+        previews = []
+        with patch("soc.analysis.urlopen", return_value=stream):
+            result = analyze_case(self.trace, self.sections, on_progress=previews.append)
+        self.assertGreaterEqual(len(previews), 2)
+        self.assertTrue(all(self.step.startswith(value) for value in previews))
+        self.assertEqual(previews[-1], self.step)
+        self.assertTrue(result.generated)
+
+    def test_format_error_keeps_evidence_without_emitting_arbitrary_text(self):
+        frame = {"response": '{"paso":"Pago efectuado', "done": True, "done_reason": "length"}
+        stream = BytesIO((json.dumps(frame) + "\n").encode("utf-8"))
+        previews = []
+        with patch("soc.analysis.urlopen", return_value=stream):
+            result = analyze_case(self.trace, self.sections, on_progress=previews.append)
+        self.assertFalse(result.generated)
+        self.assertIn("límite", result.diagnostic)
+        self.assertEqual(previews, [])
 
     def test_incomplete_trace_does_not_call_model(self):
         with patch("soc.analysis._generate") as model:
@@ -57,11 +82,13 @@ class SocAnalysisTest(unittest.TestCase):
 
     def test_timeout_becomes_readable_analysis_error(self):
         with patch("soc.analysis.urlopen", side_effect=TimeoutError):
-            with self.assertRaisesRegex(AnalysisError, "Ollama"):
-                analyze_case(self.trace, self.sections)
+            result = analyze_case(self.trace, self.sections)
+        self.assertFalse(result.generated)
+        self.assertEqual(result.result, "rechazada")
+        self.assertIn("Ollama", result.diagnostic)
 
     def test_review_persists_and_checks_analyst_role(self):
-        with patch("soc.analysis._generate", return_value=("qwen3:1.7b", self.answer)):
+        with patch("soc.analysis._generate", return_value=self.answer):
             analysis = analyze_case(self.trace, self.sections)
         with TemporaryDirectory() as directory:
             with patch("bank.db.DATABASE_PATH", Path(directory) / "reviews.sqlite3"):

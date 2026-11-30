@@ -4,6 +4,8 @@ from sqlite3 import Error as DatabaseError
 import streamlit as st
 
 from bank.payroll import REQUIRED_APPROVALS, list_batches, perform_action
+from soc.workflow import payroll_flow
+from ui import render_flow
 
 ROLE_ACTIONS = {
     "preparador": ("submit", "Enviar a aprobación"),
@@ -53,28 +55,37 @@ def _perform_and_refresh(user_id, batch_id, version, action, **parameters):
         st.rerun()
 
 
+@st.fragment(run_every="3s")
+def _live_flow(user_id, batch_id, version):
+    render_flow(f"Recorrido de {batch_id} · versión {version}", payroll_flow(user_id, batch_id, version))
+
+
 def render_payroll_panel(user_id, role):
-    st.subheader("Banca Empresas")
-    st.caption(f"Rol: {role}")
+    st.header("Banca Empresas")
     batches = {batch["id"]: batch for batch in list_batches(user_id)}
     if not batches:
         st.info("No hay lotes disponibles para tu usuario.")
         return
 
-    batch_id = st.selectbox("Planilla", options=list(batches))
+    preferred = st.session_state.get("batch_hint")
+    batch_id = st.selectbox("Planilla", options=list(batches), index=list(batches).index(preferred) if preferred in batches else 0)
+    st.session_state.batch_hint = batch_id
     batch = batches[batch_id]
     version = batch["version"]
-    st.write(f"Versión {version} · {STATE_NAME[batch['status']]}")
-    st.write(f"Aprobaciones válidas: {batch['approvals']}/{REQUIRED_APPROVALS}")
-    st.write(f"Total: {_soles(sum(item['amount_cents'] for item in batch['items']))}")
-    if batch["items"]:
+    state, approvals, total = st.columns(3)
+    state.metric("Estado", STATE_NAME[batch["status"]])
+    approvals.metric("Aprobaciones válidas", f"{batch['approvals']}/{REQUIRED_APPROVALS}")
+    total.metric("Importe total", _soles(sum(item["amount_cents"] for item in batch["items"])))
+    _live_flow(user_id, batch_id, version)
+
+    with st.expander("Beneficiarios y montos", expanded=True):
         st.dataframe([
             {"Beneficiario": item["beneficiary_id"], "Importe": _soles(item["amount_cents"])}
             for item in batch["items"]
         ], hide_index=True)
 
     action, label = ROLE_ACTIONS[role]
-    if st.button(label, key=f"payroll-{action}-{batch_id}-{version}"):
+    if st.button(label, type="primary", key=f"payroll-{action}-{batch_id}-{version}"):
         _perform_and_refresh(user_id, batch_id, version, action)
 
     if role == "preparador" and batch["status"] != "posted" and batch["items"]:

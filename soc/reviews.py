@@ -1,6 +1,7 @@
 from contextlib import closing
 from datetime import datetime, timezone
 
+from bank.audit import write_event
 from bank.db import connect
 
 VERDICTS = {
@@ -27,7 +28,7 @@ def save_review(analyst_id, analysis, verdict, note):
             """,
             (
                 analysis.id, datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-                analyst_id, analysis.correlation_id, analysis.model, verdict, note.strip(),
+                analyst_id, analysis.correlation_id, analysis.model if analysis.generated else "Guía aplicada", verdict, note.strip(),
                 analysis.event_id, analysis.guide_citation, analysis.verified_fact, analysis.summary,
                 analysis.uncertainty, analysis.next_step,
             ),
@@ -44,3 +45,34 @@ def list_reviews(correlation_id):
             """,
             (correlation_id,),
         ).fetchall()
+
+
+def mark_analyzed(analyst_id, analysis):
+    with closing(connect()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM users WHERE id = ? AND role = 'analista'", (analyst_id,)).fetchone():
+            raise PermissionError("El análisis requiere el rol analista.")
+        event = db.execute(
+            """
+            SELECT case_id, object_id, version FROM audit_events
+            WHERE event_id = ? AND correlation_id = ?
+            """,
+            (analysis.event_id, analysis.correlation_id),
+        ).fetchone()
+        if event is None:
+            return
+        seen = db.execute(
+            """
+            SELECT 1 FROM audit_events
+            WHERE correlation_id = ? AND actor_id = ? AND action = 'soc_analyzed'
+            """,
+            (analysis.correlation_id, analyst_id),
+        ).fetchone()
+        if not seen:
+            write_event(
+                db, now=datetime.now(timezone.utc).timestamp(), correlation_id=analysis.correlation_id,
+                case_id=event["case_id"], actor_id=analyst_id, rol="analista", action="soc_analyzed",
+                object_id=event["object_id"], version=event["version"], decision="allowed",
+                reason_code="ollama_validated" if analysis.generated else "evidence_fallback",
+                resulting_state="analyzed",
+            )

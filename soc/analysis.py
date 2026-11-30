@@ -6,12 +6,7 @@ from uuid import uuid4
 
 MODEL = "qwen3:1.7b"
 OLLAMA_URL = "http://ollama:11434/api/generate"
-RESPONSE_FIELDS = {"resumen", "resultado", "evento", "guia", "incertidumbre", "siguiente_paso"}
-INLINE_REFERENCE = re.compile(
-    r"\[(?:evt-|EV6-|G-)|\b(?:evt-[a-z0-9-]+|EV6-[0-9-]+|G-[a-z0-9-]+\s+§)",
-    flags=re.IGNORECASE,
-)
-INLINE_ALIAS = re.compile(r"\[([EG]\d+)\]|\b([EG]\d+)\b", flags=re.IGNORECASE)
+_STEP_PREFIX = re.compile(r'^\s*\{\s*"paso"\s*:\s*"([^"\\]*)')
 
 
 class AnalysisError(RuntimeError):
@@ -30,25 +25,46 @@ class Analysis:
     guide_citation: str
     uncertainty: str
     next_step: str
+    generated: bool
+    diagnostic: str = ""
 
 
-def _generate(payload):
+def _generate(payload, on_chunk=None):
     request = Request(
         OLLAMA_URL,
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         headers={"Content-Type": "application/json"},
     )
+    text = ""
     try:
         with urlopen(request, timeout=60) as stream:
-            response = json.load(stream)
+            for line in stream:
+                if not line.strip():
+                    continue
+                frame = json.loads(line)
+                if not isinstance(frame, dict) or frame.get("error"):
+                    raise AnalysisError("Ollama devolvió un error durante la generación.")
+                chunk = frame.get("response", "")
+                if not isinstance(chunk, str):
+                    raise AnalysisError("Ollama devolvió un fragmento inválido.")
+                text += chunk
+                if len(text) > 4096:
+                    raise AnalysisError("La respuesta de Ollama superó el tamaño permitido.")
+                if chunk and on_chunk:
+                    on_chunk(text)
+                if frame.get("done") is True:
+                    try:
+                        return json.loads(text)
+                    except ValueError as error:
+                        message = (
+                            "Ollama agotó el límite de generación."
+                            if frame.get("done_reason") == "length"
+                            else "Ollama devolvió JSON inválido."
+                        )
+                        raise AnalysisError(message) from error
     except (OSError, ValueError) as error:
-        raise AnalysisError("Ollama no respondió con una salida utilizable.") from error
-    if not isinstance(response, dict) or response.get("done") is not True:
-        raise AnalysisError("La respuesta de Ollama quedó incompleta.")
-    try:
-        return response.get("model", MODEL), json.loads(response["response"])
-    except (KeyError, TypeError, ValueError) as error:
-        raise AnalysisError("Ollama devolvió una respuesta sin el formato esperado.") from error
+        raise AnalysisError("No se pudo leer la respuesta de Ollama.") from error
+    raise AnalysisError("Ollama cerró el flujo sin completar la respuesta.")
 
 
 def _primary_event(events):
@@ -162,101 +178,78 @@ def _verified_fact(event):
     return "rechazada", f"Se rechazó la confirmación {order_text}{detail}."
 
 
-def _format_schema(result, event_reference, guide_references):
-    return {
-        "type": "object",
-        "properties": {
-            "resumen": {"type": "string"},
-            "resultado": {"type": "string", "enum": [result]},
-            "evento": {"type": "string", "enum": [event_reference]},
-            "guia": {"type": "string", "enum": sorted(guide_references)},
-            "incertidumbre": {"type": "string"},
-            "siguiente_paso": {"type": "string"},
-        },
-        "required": sorted(RESPONSE_FIELDS),
-        "additionalProperties": False,
-    }
+RECOMMENDATIONS = {
+    "mfa_denied": ("Revisar el motivo del rechazo MFA.", "Comprobar el estado y saldo de la orden."),
+    "transfer_committed": ("Contrastar el importe con el asiento.", "Comprobar el débito de la orden."),
+    "movements_denied": ("Comprobar el actor y la cuenta solicitada.", "Revisar el motivo de denegación."),
+    "movements_allowed": ("Contrastar la titularidad y el conteo.", "Comprobar el actor y la cuenta solicitada."),
+    "payroll_denied": ("Revisar el motivo del bloqueo de pago.", "Contrastar las firmas de la versión."),
+    "payroll_committed": ("Contrastar el asiento y el importe.", "Verificar las firmas de la versión."),
+    "approval_accepted": ("Comprobar cuántas firmas faltan.", "Revisar quién firmó esta versión."),
+    "approval_denied": ("Revisar el motivo del rechazo.", "Verificar el rol y la versión del lote."),
+    "integrity_verified": ("Buscar el asiento de la correlación.", "Contrastar las huellas de la versión."),
+    "integrity_mismatch": ("Comparar ambas huellas de la versión.", "Revisar las firmas de la versión."),
+    "approval_hash_mismatch": ("Revisar la huella ligada a cada firma.", "Contrastar la versión del lote."),
+    "integrity_missing": ("Buscar la huella y las firmas de la versión.", "Revisar la evidencia de integridad."),
+}
 
 
-def _validated_text(response, result, event_reference, guide_references, citations):
-    if (
-        not isinstance(response, dict)
-        or response.keys() != RESPONSE_FIELDS
-        or not all(isinstance(value, str) for value in response.values())
-    ):
-        raise AnalysisError("La respuesta de Ollama tiene campos incompletos o inválidos.")
-    if response["resultado"] != result:
-        raise AnalysisError("El resultado del modelo no coincide con la auditoría.")
-    if response["evento"] != event_reference or response["guia"] not in guide_references:
-        raise AnalysisError("La respuesta contiene citas sin respaldo en la evidencia recuperada.")
-
-    text = tuple(response[key].strip() for key in ("resumen", "incertidumbre", "siguiente_paso"))
-    if not text[0] or not text[2] or any(INLINE_REFERENCE.search(value) or len(value) > 600 for value in text):
-        raise AnalysisError("El borrador presenta texto incompleto o referencias fuera de los campos de citas.")
-    def resolve_alias(match):
-        alias = (match.group(1) or match.group(2)).upper()
-        if alias not in citations:
-            raise AnalysisError("El borrador menciona una cita que falta en el contexto.")
-        return citations[alias]
-
-    return tuple(INLINE_ALIAS.sub(resolve_alias, value) for value in text)
-
-
-def analyze_case(events, sections):
+def analyze_case(events, sections, *, on_progress=None):
     events = tuple(events)
     if not events or len({event.get("correlation_id") for event in events}) != 1:
         raise AnalysisError("Selecciona una correlación con evidencia de un incidente.")
     primary = _primary_event(events)
     if not primary.get("event_id") or not primary.get("correlation_id"):
         raise AnalysisError("La evidencia no contiene identificadores verificables.")
+
     result, fact = _verified_fact(primary)
-    event_keys = {primary["action"], primary.get("reason_code")}
-    guides = {
-        f"G{index}": section for index, section in enumerate(sections, 1)
-        if event_keys & section.keys and (not section.case_ids or primary["case_id"] in section.case_ids)
-    }
-    if not guides:
+    keys = {primary["action"], primary.get("reason_code")}
+    guide = next((section for section in sections if keys & section.keys
+                  and (not section.case_ids or primary["case_id"] in section.case_ids)), None)
+    if guide is None:
         raise AnalysisError("Evidencia insuficiente: falta una sección de guía para el evento decisivo.")
 
-    context_events = [primary] + [event for event in events[-5:] if event is not primary]
-    event_context = [
-        {key: event[key] for key in (
-            "action", "reason_code", "resulting_state", "object_id", "amount_cents", "rows_returned",
-            "version", "distinct_approvals", "required_approvals",
-        ) if key in event}
-        for event in context_events
-    ]
+    steps = RECOMMENDATIONS[primary["action"]]
+    schema = {
+        "type": "object",
+        "properties": {"paso": {"type": "string", "enum": list(steps)}},
+        "required": ["paso"],
+        "additionalProperties": False,
+    }
     context = json.dumps({
-        "hecho_verificado": fact,
-        "huellas_coinciden": (
-            primary["approved_sha256"] == primary["observed_sha256"]
-            if primary.get("approved_sha256") and primary.get("observed_sha256") else None
-        ),
-        "eventos": {f"E{index}": event for index, event in enumerate(event_context, 1)},
-        "guias": {alias: guide.text[:550] for alias, guide in guides.items()},
+        "hecho": fact,
+        "motivo": primary.get("reason_code"),
+        "guía": guide.text[:375],
+        "opciones": steps,
     }, ensure_ascii=False)
     prompt = (
-        "Eres analista SOC de un laboratorio. Redacta un borrador breve en español fiel al hecho "
-        "verificado y a los registros. Usa una frase para resumen y otra para siguiente_paso. "
-        "Expresa incertidumbre solo si corresponde, en otro caso escribe una cadena vacía. "
-        "Usa los alias de cita solo en evento y guia. Utiliza únicamente el contexto siguiente.\n"
+        "Selecciona el siguiente paso de revisión más pertinente para el hecho y la guía. "
+        "Devuelve solo un objeto JSON con la clave paso. Copia una opción literal, sin agregar texto.\n"
         f"{context}"
     )
-    model, response = _generate({
-        "model": MODEL,
-        "prompt": prompt,
-        "stream": False,
-        "think": False,
-        "format": _format_schema(result, "E1", guides),
-        "options": {"temperature": 0, "num_ctx": 2048, "num_predict": 200},
-    })
-    citations = {
-        f"E{index}": f"[{event['event_id']}]"
-        for index, event in enumerate(context_events, 1) if event.get("event_id")
-    } | {alias: section.citation for alias, section in guides.items()}
-    summary, uncertainty, next_step = _validated_text(response, result, "E1", guides, citations)
+
+    def preview(text):
+        match = _STEP_PREFIX.match(text)
+        if match and any(step.startswith(match[1]) for step in steps):
+            on_progress(match[1])
+
+    payload = {
+        "model": MODEL, "prompt": prompt, "stream": True, "think": False, "format": schema,
+        "options": {"temperature": 0, "num_ctx": 2048, "num_predict": 128},
+    }
+    diagnostic = ""
+    try:
+        response = _generate(payload, preview) if on_progress else _generate(payload)
+        if not isinstance(response, dict) or set(response) != {"paso"} or response["paso"] not in steps:
+            raise AnalysisError("Ollama no devolvió una recomendación permitida.")
+        step = response["paso"]
+    except AnalysisError as error:
+        diagnostic = str(error)
+        step = steps[0]
+
     return Analysis(
-        id=f"analysis-{uuid4().hex}", correlation_id=primary["correlation_id"], model=model,
-        verified_fact=fact, result=result, summary=summary, event_id=primary["event_id"],
-        guide_citation=guides[response["guia"]].citation, uncertainty=uncertainty, next_step=next_step,
+        id=f"analysis-{uuid4().hex}", correlation_id=primary["correlation_id"], model=MODEL,
+        verified_fact=fact, result=result, summary=fact, event_id=primary["event_id"],
+        guide_citation=guide.citation, uncertainty="", next_step=step,
+        generated=not diagnostic, diagnostic=diagnostic,
     )
