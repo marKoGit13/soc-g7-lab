@@ -105,7 +105,7 @@ El 30 de noviembre de 2026 se repitieron las 12 consultas de C19-v1 con `qwen3:1
 | Latencia en frío de Q01 | 22,73 s | Hasta 60 s |
 | Mediana en caliente de Q01 | 3,24 s | Hasta 20 s |
 
-Ollama generó las **8 de 8** recomendaciones y la aplicación usó la guía de respaldo en **0 de 8** casos. La mediana en caliente corresponde a tres repeticiones de Q01. Queda pendiente la revisión humana de las recomendaciones de esta corrida.
+Ollama generó las **8 de 8** recomendaciones y la aplicación usó la guía de respaldo en **0 de 8** casos. La mediana en caliente corresponde a tres repeticiones de Q01. Marko revisó las ocho recomendaciones de esta corrida y las confirmó sin observaciones.
 
 ### Pruebas y registros
 

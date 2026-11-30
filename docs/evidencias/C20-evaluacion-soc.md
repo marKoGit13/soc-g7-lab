@@ -14,7 +14,7 @@ La corrida del 30 de noviembre de 2026 a las 21:16:27 UTC repitió el [conjunto 
 
 Las tres muestras en caliente de Q01 fueron **3,26 s**, **3,23 s** y **3,24 s**. La peor de las cuatro muestras de Q01 fue **22,73 s**. La aplicación cumplió las cinco metas técnicas. Ollama generó las **8 de 8** recomendaciones y la guía de respaldo se usó en **0 de 8** casos.
 
-La revisión humana de las recomendaciones de esta corrida está pendiente. El reporte completo quedó en `runtime/C20-remedicion-20261130T211626Z.txt` en la EC2.
+El 30 de noviembre de 2026, Marko confirmó la revisión humana de las ocho recomendaciones de esta corrida sin observaciones. El reporte completo quedó en `runtime/C20-remedicion-20261130T211626Z.txt` en la EC2.
 
 ## Medición original
 
