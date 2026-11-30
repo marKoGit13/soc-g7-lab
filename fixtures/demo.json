@@ -1,0 +1,30 @@
+{
+  "company": ["E-01", "Empresa Demo"],
+  "users": [
+    ["P-01", "cliente", null],
+    ["P-02", "cliente", null],
+    ["PRE-01", "preparador", "E-01"],
+    ["APR-01", "aprobador", "E-01"],
+    ["APR-02", "aprobador", "E-01"],
+    ["EXE-01", "ejecutor", "E-01"],
+    ["SOC-01", "analista", null]
+  ],
+  "accounts": [["C-101", "P-01", 35000], ["C-202", "P-02", 40000]],
+  "movements": [
+    ["M-101-01", "C-101", "2026-01-12T14:00:00Z", "Abono inicial", 50000],
+    ["M-101-02", "C-101", "2026-01-13T14:01:00Z", "Compra ficticia", -10000],
+    ["M-101-03", "C-101", "2026-01-14T14:01:00Z", "Cargo ficticio", -5000],
+    ["M-202-01", "C-202", "2026-01-12T14:00:00Z", "Abono inicial", 30000],
+    ["M-202-02", "C-202", "2026-01-13T14:01:00Z", "Abono ficticio", 16000],
+    ["M-202-03", "C-202", "2026-01-14T14:01:00Z", "Compra ficticia", -6000]
+  ],
+  "transfer": ["T-001", "C-101", "C-202", 5000, "pending"],
+  "payroll_batches": [
+    ["L-001", "E-01", "PRE-01", 1, "draft"],
+    ["L-002", "E-01", "PRE-01", 1, "draft"]
+  ],
+  "payroll_items": [
+    ["L-001", "BEN-01", 75000], ["L-001", "BEN-02", 65000], ["L-001", "BEN-03", 60000],
+    ["L-002", "BEN-01", 75000], ["L-002", "BEN-02", 65000], ["L-002", "BEN-03", 60000]
+  ]
+}

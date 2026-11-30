@@ -1,0 +1,53 @@
+CREATE TABLE IF NOT EXISTS companies (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    role TEXT NOT NULL CHECK (role IN ('cliente', 'preparador', 'aprobador', 'ejecutor', 'analista')),
+    company_id TEXT REFERENCES companies(id),
+    password_salt BLOB NOT NULL CHECK (length(password_salt) = 16),
+    password_hash BLOB NOT NULL CHECK (length(password_hash) = 32),
+    CHECK ((role IN ('preparador', 'aprobador', 'ejecutor')) = (company_id IS NOT NULL))
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS accounts (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL REFERENCES users(id),
+    balance_cents INTEGER NOT NULL CHECK (balance_cents >= 0)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS movements (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    ts_utc TEXT NOT NULL,
+    description TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents <> 0)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS movements_by_account ON movements(account_id, ts_utc);
+
+CREATE TABLE IF NOT EXISTS transfers (
+    id TEXT PRIMARY KEY,
+    source_id TEXT NOT NULL REFERENCES accounts(id),
+    destination_id TEXT NOT NULL REFERENCES accounts(id),
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    status TEXT NOT NULL CHECK (status IN ('pending', 'posted')),
+    CHECK (source_id <> destination_id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS payroll_batches (
+    id TEXT PRIMARY KEY,
+    company_id TEXT NOT NULL REFERENCES companies(id),
+    prepared_by TEXT NOT NULL REFERENCES users(id),
+    version INTEGER NOT NULL CHECK (version >= 1),
+    status TEXT NOT NULL CHECK (status IN ('draft', 'pending_approval', 'approved', 'posted'))
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS payroll_items (
+    batch_id TEXT NOT NULL REFERENCES payroll_batches(id),
+    beneficiary_id TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    PRIMARY KEY (batch_id, beneficiary_id)
+) STRICT;
