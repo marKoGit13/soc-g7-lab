@@ -53,6 +53,10 @@ def _primary_event(events):
         ("S1-R1", "mfa_denied", "denied", None),
         ("S1-R2", "movements_allowed", "allowed", "returned"),
         ("S1-R2", "movements_denied", "denied", "blocked"),
+        ("S2-R1", "payroll_committed", "allowed", "posted"),
+        ("S2-R1", "payroll_denied", "denied", None),
+        ("S2-R1", "approval_denied", "denied", None),
+        ("S2-R1", "approval_accepted", "allowed", None),
     )
     for case_id, action, decision, state in outcomes:
         for event in reversed(events):
@@ -79,6 +83,40 @@ def _verified_fact(event):
         rows = event.get("rows_returned")
         count = f" Movimientos devueltos: {rows}." if type(rows) is int and rows >= 0 else ""
         return result, f"{statement}{target}.{count}"
+
+    if event.get("case_id") == "S2-R1":
+        outcomes = {
+            "payroll_committed": ("pagada", "Se registró el pago simulado"),
+            "payroll_denied": ("denegada", "Se denegó la ejecución"),
+            "approval_accepted": ("aprobación registrada", "Se registró una aprobación"),
+            "approval_denied": ("aprobación denegada", "Se denegó la aprobación"),
+        }
+        result, statement = outcomes[action]
+        batch = event.get("object_id")
+        version = event.get("version")
+        target = f" del lote {batch}" if batch else ""
+        if type(version) is int and version > 0:
+            target += f" v{version}"
+        reasons = {
+            "insufficient_approvals": "por aprobaciones insuficientes",
+            "duplicate_approval": "porque esa persona ya aprobó la versión",
+            "preparer_cannot_approve": "por conflicto con el rol preparador",
+            "executor_conflict": "por conflicto de roles",
+            "role_not_allowed": "porque el rol no permite la acción",
+            "already_posted": "porque el lote ya tiene un pago registrado",
+            "version_changed": "porque cambió la versión",
+        }
+        detail = reasons.get(event.get("reason_code"), "")
+        count, required = event.get("distinct_approvals"), event.get("required_approvals")
+        approvals = f" Aprobaciones válidas: {count} de {required}." if (
+            type(count) is int and type(required) is int
+        ) else ""
+        cents = event.get("amount_cents")
+        if action == "payroll_committed" and type(cents) is int and cents > 0:
+            units, decimals = divmod(cents, 100)
+            detail = f"por S/ {units}.{decimals:02d}"
+        qualified = f" {detail}" if detail else ""
+        return result, f"{statement}{target}{qualified}.{approvals}"
 
     order = event.get("object_id")
     order_text = f"de la orden {order}" if order else "de la transferencia"
@@ -153,8 +191,10 @@ def analyze_case(events, sections):
 
     context_events = [primary] + [event for event in events[-5:] if event is not primary]
     event_context = [
-        {key: event[key] for key in ("action", "reason_code", "resulting_state", "object_id", "amount_cents", "rows_returned")
-         if key in event}
+        {key: event[key] for key in (
+            "action", "reason_code", "resulting_state", "object_id", "amount_cents", "rows_returned",
+            "version", "distinct_approvals", "required_approvals",
+        ) if key in event}
         for event in context_events
     ]
     context = json.dumps({

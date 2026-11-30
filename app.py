@@ -5,6 +5,8 @@ import streamlit as st
 
 from bank.identity import authenticate
 from bank.movements import list_movements
+from bank.payroll import PAYROLL_ROLES
+from bank.payroll_panel import render_payroll_panel
 from bank.transfer_mfa import confirm_transfer, request_challenge, transfer_for_client
 from soc.panel import render_soc_panel
 
@@ -31,6 +33,10 @@ if st.button("Cerrar sesión"):
 
 if role == "analista":
     render_soc_panel(user_id)
+    st.stop()
+
+if role in PAYROLL_ROLES:
+    render_payroll_panel(user_id, role)
     st.stop()
 
 if role != "cliente":

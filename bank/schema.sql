@@ -92,7 +92,10 @@ CREATE TABLE IF NOT EXISTS audit_events (
     amount_cents INTEGER,
     balance_before_cents INTEGER,
     balance_after_cents INTEGER,
-    rows_returned INTEGER CHECK (rows_returned >= 0)
+    rows_returned INTEGER CHECK (rows_returned >= 0),
+    version INTEGER CHECK (version > 0),
+    distinct_approvals INTEGER CHECK (distinct_approvals >= 0),
+    required_approvals INTEGER CHECK (required_approvals > 0)
 ) STRICT;
 
 CREATE UNIQUE INDEX IF NOT EXISTS audit_one_accepted_transfer_request
@@ -118,3 +121,19 @@ CREATE TABLE IF NOT EXISTS soc_reviews (
 ) STRICT;
 
 CREATE INDEX IF NOT EXISTS soc_reviews_by_correlation ON soc_reviews(correlation_id, ts_utc);
+
+CREATE TABLE IF NOT EXISTS payroll_approvals (
+    batch_id TEXT NOT NULL REFERENCES payroll_batches(id),
+    version INTEGER NOT NULL CHECK (version > 0),
+    approver_id TEXT NOT NULL REFERENCES users(id),
+    approved_at_utc TEXT NOT NULL,
+    PRIMARY KEY (batch_id, version, approver_id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS payroll_ledger (
+    batch_id TEXT PRIMARY KEY REFERENCES payroll_batches(id),
+    version INTEGER NOT NULL CHECK (version > 0),
+    executed_by TEXT NOT NULL REFERENCES users(id),
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    posted_at_utc TEXT NOT NULL
+) STRICT;

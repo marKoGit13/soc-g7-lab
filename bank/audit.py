@@ -14,6 +14,7 @@ EVENT_FIELDS = (
     "event_id", "ts_utc", "run_id", "correlation_id", "case_id", "source", "phase",
     "actor_id", "rol", "action", "object_id", "decision", "reason_code", "resulting_state",
     "amount_cents", "balance_before_cents", "balance_after_cents", "rows_returned",
+    "version", "distinct_approvals", "required_approvals",
 )
 
 
@@ -21,14 +22,16 @@ def write_event(
     db, *, now, correlation_id, case_id, actor_id, rol, action, object_id,
     decision, reason_code, resulting_state, amount_cents=None,
     balance_before_cents=None, balance_after_cents=None, rows_returned=None,
+    version=None, distinct_approvals=None, required_approvals=None,
 ):
     db.execute(
         """
         INSERT INTO audit_events (
             event_id, ts_utc, run_id, correlation_id, case_id, source, phase,
             actor_id, rol, action, object_id, decision, reason_code, resulting_state,
-            amount_cents, balance_before_cents, balance_after_cents, rows_returned
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            amount_cents, balance_before_cents, balance_after_cents, rows_returned,
+            version, distinct_approvals, required_approvals
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(correlation_id)
         WHERE action = 'transfer_requested' AND decision = 'allowed'
         DO NOTHING
@@ -40,6 +43,7 @@ def write_event(
             correlation_id, case_id, "lab_app", "after", actor_id, rol, action, object_id,
             decision, reason_code, resulting_state, amount_cents,
             balance_before_cents, balance_after_cents, rows_returned,
+            version, distinct_approvals, required_approvals,
         ),
     )
 

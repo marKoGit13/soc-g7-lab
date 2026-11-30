@@ -27,3 +27,7 @@ Ingresa como `SOC-01` con su credencial local. Pulsa «Actualizar auditoría», 
 ## Consulta de movimientos
 
 Entra como `P-01` y consulta `C-101` para verificar un acceso propio. La consulta de `C-202` debe mostrar «Acceso denegado». El analista puede recuperar la [guía G-ACC](guides/G-ACC.md) para ambas decisiones.
+
+## Doble aprobación de planillas
+
+`PRE-01` envía el lote a aprobación. `APR-01` y `APR-02` aprueban la misma versión por separado. `EXE-01` puede ejecutar el pago simulado cuando hay dos firmas válidas. El panel SOC cita la [guía G-APR](guides/G-APR.md) y el evento de auditoría del intento.

@@ -36,8 +36,15 @@ def seed(fixtures):
     with closing(connect()) as db, db:
         db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA_PATH.read_text(encoding="utf-8"))
         audit_columns = {row["name"] for row in db.execute("PRAGMA table_info(audit_events)")}
-        if "rows_returned" not in audit_columns:
-            db.execute("ALTER TABLE audit_events ADD COLUMN rows_returned INTEGER CHECK (rows_returned >= 0)")
+        additions = {
+            "rows_returned": "INTEGER CHECK (rows_returned >= 0)",
+            "version": "INTEGER CHECK (version > 0)",
+            "distinct_approvals": "INTEGER CHECK (distinct_approvals >= 0)",
+            "required_approvals": "INTEGER CHECK (required_approvals > 0)",
+        }
+        for column, declaration in additions.items():
+            if column not in audit_columns:
+                db.execute(f"ALTER TABLE audit_events ADD COLUMN {column} {declaration}")
         if db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             print("Datos existentes conservados.")
             return
