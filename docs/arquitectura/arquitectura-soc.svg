@@ -1,62 +1,114 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="640" viewBox="0 0 1000 640" role="img" aria-labelledby="title desc">
-  <title id="title">Arquitectura del asistente SOC en AWS Academy</title>
-  <desc id="desc">El navegador accede a Streamlit por un túnel SSH. Los controles bancarios generan la auditoría que recibe el panel SOC. El panel recupera una guía Markdown, consulta a Ollama en la red de Docker Compose y presenta el resultado y las citas al analista.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="785" viewBox="0 0 1220 785" role="img" aria-labelledby="title desc">
+  <title id="title">Arquitectura de la solución de seguridad y protocolos de comunicación</title>
+  <desc id="desc">El navegador llega a Streamlit por un túnel SSH. Los módulos de banca y el panel SOC se invocan en Python. Los controles operan sobre SQLite. La auditoría se exporta a JSONL. El panel lee los eventos y las guías Markdown y consulta a Ollama por HTTP en el puerto 11434.</desc>
   <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="8.1" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M0 0 L10 5 L0 10 Z" fill="#385569"/>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#436473"/>
     </marker>
+    <filter id="shadow" x="-8%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="1.3" dy="2" stdDeviation="1.5" flood-color="#29424b" flood-opacity=".13"/>
+    </filter>
+    <style>
+      text{font-family:Arial,Helvetica,sans-serif;fill:#163443}
+      .node,.store{fill:#edf5f4;stroke:#779a9f;stroke-width:1.45}
+      .box{filter:url(#shadow)}
+      .main{font-size:23px;font-weight:600}
+      .sub{font-size:18px;fill:#2b4c59}
+      .small{font-size:16.5px;fill:#375460}
+      .label{font-size:17.5px;fill:#294d5d}
+      .link{fill:none;stroke:#4b6f7d;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;marker-end:url(#arrow)}
+      .file{stroke-dasharray:3.6 4.2}
+    </style>
   </defs>
-  <style>
-    text { font-family: Arial, Helvetica, sans-serif; fill: #193346; }
-    .head { font-size: 27px; font-weight: 700; }
-    .sub { font-size: 22px; }
-    .note { font-size: 20px; }
-    .wire { fill: none; stroke: #385569; stroke-width: 3; marker-end: url(#arrow); }
-    .bank { fill: #e9f4ef; stroke: #497e6a; stroke-width: 2; }
-    .soc { fill: #eaf2fa; stroke: #4e7495; stroke-width: 2; }
-  </style>
-  <rect width="1000" height="640" fill="white"/>
-  <rect x="22" y="7" width="954" height="62" rx="9" fill="#fff" stroke="#657c88" stroke-width="2"/>
-  <text x="46" y="46" class="head">Navegador</text>
-  <text x="218" y="45" class="sub">Cliente, personal de planillas o analista SOC</text>
+  <rect width="1220" height="785" fill="#fff"/>
+  <rect x="13" y="141" width="1194" height="631" fill="#f7fafb" stroke="#8aabb0" stroke-width="1.6" rx="2"/>
+  <text x="35" y="176" class="main">AWS Academy · EC2 m5.large</text>
+  <text x="35" y="204" class="sub">Ubuntu 24.04 LTS · Docker Compose</text>
 
-  <rect x="10" y="117" width="980" height="510" rx="14" fill="#f7f9fa" stroke="#6f858f" stroke-width="2.5"/>
-  <text x="36" y="156" class="head">AWS Academy · Amazon EC2</text>
-  <text x="37" y="184" class="note">Ubuntu 24.04 LTS · Docker Compose</text>
-  <path class="wire" d="M560 69 V202"/>
-  <rect x="577" y="78" width="382" height="32" fill="#fff"/>
-  <text x="585" y="101" class="note">Túnel SSH · 127.0.0.1:8501</text>
-  <rect x="37" y="205" width="926" height="58" rx="8" fill="#223e51"/>
-  <text x="59" y="242" style="font-size:26px;font-weight:700;fill:white">Streamlit</text>
-  <text x="201" y="241" style="font-size:22px;fill:white">Interfaz del laboratorio y sesión por rol</text>
+  <!-- Navegador y transporte de la sesión web -->
+  <g class="box"><rect class="node" x="264" y="11" width="401" height="67" rx="3"/></g>
+  <g text-anchor="middle">
+    <text x="464.5" y="39" class="main">Navegador de Marko</text>
+    <text x="464.5" y="64" class="sub">Cliente, personal de planillas o analista SOC</text>
+  </g>
+  <path class="link" d="M465 82 V216" marker-start="url(#arrow)"/>
+  <text x="482" y="105" class="label">HTTP y WebSocket · 127.0.0.1:8501</text>
+  <text x="482" y="130" class="label">Túnel SSH · TCP 22 · origen autorizado /32</text>
 
-  <path class="wire" d="M252 263 V299"/>
-  <path class="wire" d="M749 263 V299"/>
-  <rect class="bank" x="37" y="302" width="420" height="147" rx="8"/>
-  <text x="58" y="337" class="head">Controles bancarios</text>
-  <text x="58" y="371" class="sub">Personas · TOTP y titularidad</text>
-  <text x="58" y="403" class="sub">Empresas · dos firmas por versión</text>
-  <text x="58" y="431" class="sub">y huella SHA-256 antes del pago</text>
+  <!-- Los módulos comparten el proceso de la aplicación -->
+  <g class="box"><rect class="node" x="315" y="220" width="300" height="65" rx="3"/></g>
+  <g text-anchor="middle">
+    <text x="465" y="248" class="main">Streamlit</text>
+    <text x="465" y="273" class="sub">Interfaz y sesión por rol</text>
+  </g>
+  <path class="link" d="M403 285 V307 Q403 315 395 315 H172 Q164 315 164 323 V352"/>
+  <path class="link" d="M465 285 V352"/>
+  <path class="link" d="M527 285 V307 Q527 315 535 315 H877 Q885 315 885 323 V352"/>
+  <text x="276" y="306" class="label" text-anchor="middle">Llamada Python</text>
+  <text x="476" y="339" class="label">Llamada Python</text>
+  <text x="729" y="306" class="label" text-anchor="middle">Llamada Python</text>
 
-  <rect class="soc" x="539" y="302" width="424" height="147" rx="8"/>
-  <text x="560" y="337" class="head">Panel del analista SOC</text>
-  <text x="560" y="371" class="sub">Vincula el evento y la guía.</text>
-  <text x="560" y="401" class="sub">Presenta el resultado y permite</text>
-  <text x="560" y="430" class="sub">guardar el veredicto humano.</text>
+  <g class="box">
+    <rect class="node" x="42" y="356" width="244" height="82" rx="3"/>
+    <rect class="node" x="338" y="356" width="254" height="82" rx="3"/>
+    <rect class="node" x="710" y="356" width="350" height="82" rx="3"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="164" y="385" class="main">Banca Empresas</text>
+    <text x="164" y="410" class="sub">Dos firmas por versión</text>
+    <text x="164" y="430" class="sub">y huella SHA-256</text>
+    <text x="465" y="385" class="main">Banca Personas</text>
+    <text x="465" y="410" class="sub">TOTP para transferencias</text>
+    <text x="465" y="430" class="sub">y titularidad de la cuenta</text>
+    <text x="885" y="385" class="main">Panel SOC y RAG</text>
+    <text x="885" y="410" class="sub">Resultado, evento y guía citados</text>
+    <text x="885" y="430" class="sub">Revisión y veredicto del analista</text>
+  </g>
 
-  <path class="wire" d="M252 449 V505"/>
-  <text x="60" y="486" class="note">Registra</text>
-  <rect class="bank" x="37" y="509" width="420" height="94" rx="8"/>
-  <text x="58" y="546" class="head">SQLite y auditoría JSONL</text>
-  <text x="58" y="579" class="note">Volumen persistente de la aplicación</text>
-  <path class="wire" d="M457 554 H497 V379 H535"/>
+  <path class="link" d="M164 438 V469 Q164 477 172 477 H262 Q270 477 270 485 V516"/>
+  <path class="link" d="M465 438 V469 Q465 477 457 477 H371 Q363 477 363 485 V516"/>
+  <text x="175" y="464" class="label">Python</text>
+  <text x="389" y="464" class="label">Python</text>
+  <g class="box"><rect class="node" x="157" y="520" width="310" height="66" rx="3"/></g>
+  <g text-anchor="middle">
+    <text x="312" y="547" class="main">Controles del servidor</text>
+    <text x="312" y="572" class="sub">Autorizan y registran la operación</text>
+  </g>
 
-  <path class="wire" d="M635 509 V453"/>
-  <path class="wire" d="M859 505 V453" marker-start="url(#arrow)"/>
-  <rect class="soc" x="539" y="509" width="193" height="94" rx="8"/>
-  <text x="556" y="546" class="head">Guías SOC</text>
-  <text x="556" y="578" class="note">Markdown</text>
-  <rect class="soc" x="748" y="509" width="215" height="94" rx="8"/>
-  <text x="767" y="546" class="head">Ollama local</text>
-  <text x="767" y="578" class="note">Qwen3 de 1,7B</text>
+  <!-- API local de SQLite, lectura de archivos y API HTTP de inferencia -->
+  <path class="link" d="M264 586 V608 Q264 616 256 616 H160 Q152 616 152 624 V648"/>
+  <text x="145" y="607" class="label">SQL · sqlite3</text>
+  <path class="link file" d="M758 438 V467 Q758 475 750 475 H543 Q535 475 535 483 V648"/>
+  <text x="547" y="559" class="label">Lectura local</text>
+  <text x="547" y="583" class="label">de JSONL</text>
+  <path class="link" d="M857 442 V654" marker-start="url(#arrow)"/>
+  <text x="844" y="544" class="label" text-anchor="end">HTTP · TCP 11434</text>
+  <text x="844" y="569" class="small" text-anchor="end">POST /api/generate</text>
+  <path class="link file" d="M1020 438 V466 Q1020 474 1028 474 H1093 Q1101 474 1101 482 V654"/>
+  <text x="1087" y="544" class="label" text-anchor="end">Lectura local</text>
+  <text x="1087" y="569" class="label" text-anchor="end">de Markdown</text>
+
+  <!-- La exportación lee la tabla de auditoría y escribe el archivo JSONL -->
+  <path class="link" d="M270 701 H415"/>
+  <text x="342" y="690" class="label" text-anchor="middle">Exportación</text>
+  <text x="342" y="727" class="small" text-anchor="middle">a archivo local</text>
+  <g class="box">
+    <path class="store" d="M35 669 H269 V729 C269 756 35 756 35 729 Z"/>
+    <ellipse class="store" cx="152" cy="669" rx="117" ry="16"/>
+    <path class="store" d="M419 669 H651 V729 C651 756 419 756 419 729 Z"/>
+    <ellipse class="store" cx="535" cy="669" rx="116" ry="16"/>
+    <rect class="node" x="710" y="659" width="287" height="85" rx="3"/>
+    <rect class="node" x="1012" y="659" width="176" height="85" rx="3"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="152" y="708" class="main">SQLite · app_data</text>
+    <text x="152" y="733" class="small">Datos, auditoría y veredictos</text>
+    <text x="535" y="708" class="main">Eventos JSONL</text>
+    <text x="535" y="733" class="small">Auditoría por intento</text>
+    <text x="853.5" y="689" class="main">Ollama local · CPU</text>
+    <text x="853.5" y="716" class="sub">qwen3:1.7b</text>
+    <text x="853.5" y="736" class="small">Volumen de modelos</text>
+    <text x="1100" y="693" class="main">Guías SOC</text>
+    <text x="1100" y="722" class="sub">Markdown</text>
+  </g>
 </svg>

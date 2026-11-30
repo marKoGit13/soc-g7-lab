@@ -42,16 +42,7 @@ Identidad visual de referencia: [logotipo de Interbank](https://commons.wikimedi
 
 ## Arquitectura
 
-```mermaid
-flowchart TD
-    U["Navegador"] -->|Túnel SSH| S["Streamlit en EC2"]
-    S --> B["Controles bancarios"]
-    B --> D["SQLite y auditoría JSONL"]
-    S --> P["Panel SOC"]
-    D --> P
-    G["Guías Markdown"] --> P
-    P -->|Red de Docker Compose| O["Ollama"]
-```
+[![Arquitectura del asistente SOC en EC2 y protocolos de comunicación](docs/arquitectura/arquitectura-soc.png)](docs/arquitectura/arquitectura-soc.svg)
 
 Compose publica Streamlit en `127.0.0.1:8501` del host. La aplicación consulta a Ollama por la red de Compose. Los datos SQLite y el modelo se guardan en volúmenes persistentes.
 
