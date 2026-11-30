@@ -57,14 +57,18 @@ def _perform_and_refresh(user_id, batch_id, version, action, **parameters):
 
 
 @st.fragment(run_every="3s")
-def _live_flow(user_id, batch_id, version, database_path):
+def _live_flow(user_id, batch_id, version, database_path, progress=None):
     with database_scope(database_path):
         stages = payroll_flow(user_id, batch_id, version)
-    render_flow(f"Recorrido de {batch_id} · versión {version}", stages)
+    if progress:
+        progress(stages)
+    else:
+        render_flow(f"Recorrido de {batch_id} · versión {version}", stages)
 
 
-def render_payroll_panel(user_id, role, *, batch_filter=None):
-    st.header("Banca Empresas")
+def render_payroll_panel(user_id, role, *, batch_filter=None, progress=None):
+    if batch_filter is None:
+        st.header("Banca Empresas")
     batches = {batch["id"]: batch for batch in list_batches(user_id)
                if batch_filter is None or batch["id"] == batch_filter}
     if not batches:
@@ -72,7 +76,9 @@ def render_payroll_panel(user_id, role, *, batch_filter=None):
         return
 
     preferred = st.session_state.get("batch_hint")
-    batch_id = st.selectbox("Planilla", options=list(batches), index=list(batches).index(preferred) if preferred in batches else 0)
+    batch_id = batch_filter or st.selectbox(
+        "Planilla", options=list(batches), index=list(batches).index(preferred) if preferred in batches else 0,
+    )
     st.session_state.batch_hint = batch_id
     batch = batches[batch_id]
     version = batch["version"]
@@ -80,7 +86,7 @@ def render_payroll_panel(user_id, role, *, batch_filter=None):
     state.metric("Estado", STATE_NAME[batch["status"]])
     approvals.metric("Aprobaciones válidas", f"{batch['approvals']}/{REQUIRED_APPROVALS}")
     total.metric("Importe total", _soles(sum(item["amount_cents"] for item in batch["items"])))
-    _live_flow(user_id, batch_id, version, current_database_path())
+    _live_flow(user_id, batch_id, version, current_database_path(), progress)
 
     with st.expander("Beneficiarios y montos", expanded=True):
         st.dataframe([

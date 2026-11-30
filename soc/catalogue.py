@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ASSETS = {
+    "landing": "https://images.unsplash.com/photo-1631624215749-b10b3dd7bca7?auto=format&fit=crop&w=1400&q=82",
     "brand": "https://upload.wikimedia.org/wikipedia/commons/c/ca/Interbank_logo.svg",
     "S1": "https://images.unsplash.com/photo-1681825984459-47ee999da245?auto=format&fit=crop&w=900&q=78",
     "S2": "https://images.unsplash.com/photo-1758519289022-5f9dea0d8cdc?auto=format&fit=crop&w=900&q=78",
@@ -13,14 +14,32 @@ SERVICES = {
     "S2": ("Servicio 2", "Banca Empresas", "Aprobación, integridad y pago de planillas."),
 }
 
-ROLES = (
-    ("P-01 y P-02", "Clientes de Banca Personas"),
-    ("PRE-01", "Prepara y envía la planilla"),
-    ("APR-01 y APR-02", "Firman la misma versión"),
-    ("EXE-01", "Ejecuta el pago autorizado"),
-    ("SOC-01", "Analiza evidencia y guarda el veredicto"),
-    ("Ollama", "Propone un siguiente paso con qwen3:1.7b"),
+PERSONAL_SOC = (
+    ("SOC-01", "Analista SOC", "Selecciona el intento, revisa las citas y guarda el veredicto."),
+    ("Ollama", "Asistente", "Propone el siguiente paso a partir del evento y la guía."),
 )
+PAYROLL_ACTORS = (
+    ("PRE-01", "Preparador", "Envía el lote y, si corresponde, crea una versión nueva."),
+    ("APR-01", "Primer aprobador", "Firma la versión que preparó PRE-01."),
+    ("APR-02", "Segundo aprobador", "Completa la doble firma de esa misma versión."),
+    ("EXE-01", "Ejecutor", "Comprueba el bloqueo y registra el pago autorizado."),
+    *PERSONAL_SOC,
+)
+CASE_ACTORS = {
+    "S1-R1": (
+        ("P-01", "Cliente", "Solicita la verificación. Prueba con el campo vacío y luego con su código TOTP."),
+        *PERSONAL_SOC,
+    ),
+    "S1-R2": (
+        ("P-01", "Cliente", "Consulta C-202 y C-101 para comparar ambas decisiones."),
+        ("P-02", "Titular de C-202", "Actor de referencia para identificar la cuenta ajena."),
+        *PERSONAL_SOC,
+    ),
+    "S2-R1": PAYROLL_ACTORS,
+    "S2-R2": PAYROLL_ACTORS,
+}
+
+CASES_GUIDES = {"S1-R1": "G-MFA", "S1-R2": "G-ACC", "S2-R1": "G-APR", "S2-R2": "G-INT"}
 
 
 @dataclass(frozen=True)

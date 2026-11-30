@@ -1,26 +1,31 @@
-from contextlib import closing
+import json
 from html import escape
 from pathlib import Path
 
 import streamlit as st
 
-from bank.db import connect
-from soc.catalogue import ASSETS, CASES, ROLES, SERVICES, baseline_events
+from soc.case_view import guide_text
+from soc.catalogue import ASSETS, CASES, CASE_ACTORS, SERVICES, baseline_events
 from soc.retrieval import read_events
-from soc.workflow import Stage, decision_flow
-from ui import render_flow
 
 
 def landing():
-    st.html(
-        '<div class="demo-landing">'
-        '<h1>Asistente SOC</h1>'
-        '<p>Analiza incidentes bancarios simulados, comprueba el tratamiento de los riesgos '
-        'y documenta las decisiones con evidencia.</p></div>'
-    )
-    if st.button("Entrar", type="primary"):
-        st.session_state.entered = True
-        st.rerun()
+    text, visual = st.columns([1.05, 1], gap="large", vertical_alignment="center")
+    with text:
+        st.html(
+            '<div class="demo-landing">'
+            '<h1>Asistente SOC</h1>'
+            '<p>Analiza incidentes bancarios simulados, comprueba el tratamiento de los riesgos '
+            'y documenta las decisiones con evidencia.</p></div>'
+        )
+        if st.button("Entrar", type="primary"):
+            st.session_state.entered = True
+            st.rerun()
+    with visual:
+        st.html(
+            f'<div class="demo-hero-image"><img src="{escape(ASSETS["landing"])}" '
+            'alt="Analista frente a una estación de trabajo" referrerpolicy="no-referrer"></div>'
+        )
 
 
 def footer():
@@ -28,11 +33,6 @@ def footer():
         '<footer class="demo-footer"><strong>Entorno simulado</strong> · Grupo 7 · '
         'Interbank se presenta como caso de estudio. Usa únicamente credenciales del laboratorio.</footer>'
     )
-
-
-def actor_block():
-    rows = "".join(f"<dt>{escape(actor)}</dt><dd>{escape(role)}</dd>" for actor, role in ROLES)
-    st.html(f'<section class="demo-actors"><h2>Actores del sistema</h2><dl>{rows}</dl></section>')
 
 
 def brand_header():
@@ -47,6 +47,8 @@ def navigate(*, service=None, case=None, account_panel=False):
     st.session_state.case_id = case
     st.session_state.account_panel = account_panel
     st.session_state.demo_stage = "Escenario previo"
+    st.session_state.baseline_index = 0
+    st.session_state.pop("switch_to", None)
     st.session_state.pop("soc_incident", None)
     st.session_state.pop("soc_analysis", None)
     st.session_state.pop("movements_result", None)
@@ -87,72 +89,101 @@ def service_page(service):
                     navigate(service=service, case=case_id)
 
 
-def show_baseline(case):
+def case_actors(case_id):
+    rows = "".join(
+        f'<li><b>{escape(actor)}</b><span>{escape(role)}</span><p>{escape(task)}</p></li>'
+        for actor, role, task in CASE_ACTORS[case_id]
+    )
+    st.html(f'<section class="demo-case-actors"><h3>Actores de este caso</h3><ul>{rows}</ul></section>')
+
+
+def load_baseline(case):
     try:
-        events = baseline_events(case)
+        return baseline_events(case)
     except (OSError, ValueError):
-        events = ()
-    if not events:
-        st.info("La traza del escenario previo no está disponible.")
-        return
-    labels = {i: f"{i + 1}. {title}" for i, (title, _) in enumerate(case.stages[:len(events)])}
-    index = st.radio("Reproducir escenario", options=list(labels), format_func=labels.__getitem__,
-                     horizontal=True, key=f"baseline-{case.baseline}")
-    render_flow("Recorrido de la traza sintética", [
-        Stage(title, events[i]["event_id"], "done" if i < index else "active" if i == index else "pending")
-        for i, (title, _) in enumerate(case.stages[:len(events)])
-    ])
-    st.write(case.stages[index][1])
-    event = events[index]
-    with st.expander("Ver evento JSONL"):
-        st.json(event, expanded=False)
+        return ()
 
 
-def show_treatment_intro(case):
-    st.info(case.control)
-    for number, step in enumerate(case.steps, 1):
-        st.markdown(f"{number}. {step}")
+def baseline_controls(case, index, count):
+    if count:
+        title, description = case.stages[index]
+        st.caption(f"Traza sintética {case.baseline} · evento {index + 1} de {count}")
+        st.subheader(title)
+        st.write(description)
+        if index > 0 and st.button("Evento anterior"):
+            st.session_state.baseline_index -= 1
+            st.rerun()
+        if index + 1 < count:
+            if st.button("Ver siguiente evento", type="primary"):
+                st.session_state.baseline_index += 1
+                st.rerun()
+            return
+    else:
+        st.info("La traza previa no está disponible.")
+    if st.button("Probar el tratamiento", type="primary"):
+        st.session_state.demo_stage = "Tratamiento en vivo"
+        st.rerun()
 
 
-def show_integrity_evidence():
-    archive = Path("/data/regression/C17-auditoria.jsonl")
-    try:
-        events = read_events(archive)
-    except (OSError, ValueError):
-        return
-    evidence = next((e for e in events if e.get("case_id") == "S2-R2"
-                     and e.get("action") == "integrity_mismatch"
-                     and e.get("decision") == "denied"), None)
-    if not evidence:
-        return
-    with st.expander("Evidencia C17 del bloqueo por huellas distintas"):
-        st.write("La prueba de regresión registró un bloqueo antes del asiento.")
-        st.json({
-            "Evento": evidence["event_id"],
-            "Resultado": evidence["decision"],
-            "Huella aprobada": evidence.get("approved_sha256"),
-            "Huella recalculada": evidence.get("observed_sha256"),
-        })
+def control_steps(case):
+    with st.expander("Pasos del tratamiento"):
+        for step in case.steps:
+            st.markdown(f"- {step}")
 
 
-def show_personal_flow(user_id, case_id):
-    with closing(connect()) as db:
-        recent = db.execute(
-            """
-            SELECT correlation_id FROM audit_events
-            WHERE case_id = ? AND actor_id = ? ORDER BY seq DESC LIMIT 1
-            """,
-            (case_id, user_id),
-        ).fetchone()
-        if recent is None:
+def show_evidence(case_id, events=(), sections=(), *, previous_event=None, batch=None):
+    with st.container(border=True):
+        st.subheader("Datos y guías")
+        if previous_event is not None:
+            st.caption("Evento seleccionado de la traza sintética")
+            st.json(previous_event, expanded=True)
             return
 
-        correlation = recent["correlation_id"]
-        trace = [dict(row) for row in db.execute(
-            "SELECT * FROM audit_events WHERE correlation_id = ? ORDER BY seq", (correlation,),
-        )]
-        reviewed = db.execute(
-            "SELECT 1 FROM soc_reviews WHERE correlation_id = ? LIMIT 1", (correlation,),
-        ).fetchone()
-    analyzed = any(event["action"] == "soc_analyzed" for event in trace)
-    render_flow("Recorrido del último intento", decision_flow(trace, analyzed, bool(reviewed)))
+        records, reference = st.tabs(["Datos auditados", "Guía Markdown"])
+        with records:
+            if batch is not None:
+                st.caption("Planilla y versión vigentes")
+                with st.expander("Ver objeto JSON de la planilla"):
+                    st.json({
+                        "lote": batch["id"], "version": batch["version"], "estado": batch["status"],
+                        "aprobaciones": batch["approvals"], "beneficiarios": [dict(row) for row in batch["items"]],
+                    }, expanded=False)
+            if events:
+                st.dataframe([
+                    {"Hora UTC": event["ts_utc"], "Evento": event["action"], "Actor": event.get("actor_id"),
+                     "Resultado": event["decision"], "ID": event["event_id"]}
+                    for event in events
+                ], hide_index=True)
+                with st.expander("Ver registros JSONL"):
+                    st.code("\n".join(json.dumps(event, ensure_ascii=False) for event in events),
+                            language="json", wrap_lines=True)
+            else:
+                st.caption("Los registros del tratamiento aparecerán aquí al realizar una acción.")
+            if case_id == "S2-R2":
+                integrity_archive()
+        with reference:
+            if sections:
+                for section in sections:
+                    with st.expander(section.citation):
+                        st.code(section.text, language="markdown", wrap_lines=True)
+            else:
+                guide, markdown = guide_text(case_id)
+                with st.expander(guide):
+                    st.code(markdown, language="markdown", wrap_lines=True)
+
+
+def integrity_archive():
+    try:
+        events = read_events(Path("/data/regression/C17-auditoria.jsonl"))
+    except (OSError, ValueError):
+        return
+    evidence = next((event for event in events if event.get("case_id") == "S2-R2"
+                     and event.get("action") == "integrity_mismatch"
+                     and event.get("decision") == "denied"), None)
+    if evidence:
+        with st.expander("Prueba C17 del bloqueo por huellas distintas"):
+            st.json({
+                "evento": evidence["event_id"], "resultado": evidence["decision"],
+                "huella_aprobada": evidence.get("approved_sha256"),
+                "huella_recalculada": evidence.get("observed_sha256"),
+            })

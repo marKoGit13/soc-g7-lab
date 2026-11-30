@@ -27,11 +27,11 @@ def _review_stages(analyzed, reviewed, running, analyst=None):
     )
 
 
-def decision_flow(trace, analyzed=False, reviewed=False, running=False):
+def decision_flow(trace, analyzed=False, reviewed=False, running=False, *, case_id=None):
     def last(*actions):
         return next((event for event in reversed(trace) if event["action"] in actions), None)
 
-    if any(event.get("case_id") == "S1-R1" for event in trace):
+    if case_id == "S1-R1" or any(event.get("case_id") == "S1-R1" for event in trace):
         payment = last("transfer_committed")
         verified = last("mfa_verified", "mfa_denied")
         if payment:
@@ -44,7 +44,7 @@ def decision_flow(trace, analyzed=False, reviewed=False, running=False):
     else:
         decision = last("movements_allowed", "movements_denied")
         steps = (
-            Stage("Consulta", (decision or {}).get("object_id", "Movimientos"), "done"),
+            Stage("Consulta", (decision or {}).get("object_id") or "Movimientos", "done" if decision else "pending"),
             _event_stage("Control de titularidad", decision, "Cuenta solicitada"),
         )
     return (*steps, *_review_stages(analyzed, reviewed, running))
