@@ -95,7 +95,9 @@ CREATE TABLE IF NOT EXISTS audit_events (
     rows_returned INTEGER CHECK (rows_returned >= 0),
     version INTEGER CHECK (version > 0),
     distinct_approvals INTEGER CHECK (distinct_approvals >= 0),
-    required_approvals INTEGER CHECK (required_approvals > 0)
+    required_approvals INTEGER CHECK (required_approvals > 0),
+    approved_sha256 TEXT CHECK (approved_sha256 IS NULL OR length(approved_sha256) = 64),
+    observed_sha256 TEXT CHECK (observed_sha256 IS NULL OR length(observed_sha256) = 64)
 ) STRICT;
 
 CREATE UNIQUE INDEX IF NOT EXISTS audit_one_accepted_transfer_request
@@ -127,6 +129,7 @@ CREATE TABLE IF NOT EXISTS payroll_approvals (
     version INTEGER NOT NULL CHECK (version > 0),
     approver_id TEXT NOT NULL REFERENCES users(id),
     approved_at_utc TEXT NOT NULL,
+    content_sha256 TEXT CHECK (content_sha256 IS NULL OR length(content_sha256) = 64),
     PRIMARY KEY (batch_id, version, approver_id)
 ) STRICT;
 
@@ -136,4 +139,19 @@ CREATE TABLE IF NOT EXISTS payroll_ledger (
     executed_by TEXT NOT NULL REFERENCES users(id),
     amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
     posted_at_utc TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS payroll_seals (
+    batch_id TEXT NOT NULL REFERENCES payroll_batches(id),
+    version INTEGER NOT NULL CHECK (version > 0),
+    approved_sha256 TEXT NOT NULL CHECK (length(approved_sha256) = 64),
+    PRIMARY KEY (batch_id, version)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS payroll_version_items (
+    batch_id TEXT NOT NULL REFERENCES payroll_batches(id),
+    version INTEGER NOT NULL CHECK (version > 0),
+    beneficiary_id TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    PRIMARY KEY (batch_id, version, beneficiary_id)
 ) STRICT;

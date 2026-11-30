@@ -30,11 +30,27 @@ MESSAGES = {
     "invalid_state": "La acción no está disponible para el estado del lote.",
     "empty_batch": "El lote no contiene importes que se puedan procesar.",
     "version_changed": "La versión cambió. Revisa el lote actual.",
+    "new_version_created": "Versión nueva creada. Se requieren dos aprobaciones nuevas.",
+    "invalid_amount": "El importe ingresado está fuera del rango permitido.",
+    "beneficiary_unavailable": "El beneficiario no está disponible en esta versión.",
+    "integrity_missing": "Operación bloqueada. Vuelve a solicitar las firmas en una nueva versión.",
+    "integrity_mismatch": "Operación bloqueada. Las huellas del lote difieren.",
+    "approval_hash_mismatch": "Operación bloqueada. Las firmas no corresponden a la huella aprobada.",
 }
 
 
 def _soles(cents):
     return f"S/ {Decimal(cents).scaleb(-2):.2f}"
+
+
+def _perform_and_refresh(user_id, batch_id, version, action, **parameters):
+    try:
+        result = perform_action(user_id, batch_id, version, action, **parameters)
+    except DatabaseError:
+        st.error("La operación no se pudo registrar.")
+    else:
+        st.session_state.payroll_notice = (batch_id, result)
+        st.rerun()
 
 
 def render_payroll_panel(user_id, role):
@@ -59,13 +75,18 @@ def render_payroll_panel(user_id, role):
 
     action, label = ROLE_ACTIONS[role]
     if st.button(label, key=f"payroll-{action}-{batch_id}-{version}"):
-        try:
-            result = perform_action(user_id, batch_id, version, action)
-        except DatabaseError:
-            st.error("La operación no se pudo registrar.")
-        else:
-            st.session_state.payroll_notice = (batch_id, result)
-            st.rerun()
+        _perform_and_refresh(user_id, batch_id, version, action)
+
+    if role == "preparador" and batch["status"] != "posted" and batch["items"]:
+        with st.expander("Crear nueva versión"):
+            amounts = {item["beneficiary_id"]: item["amount_cents"] for item in batch["items"]}
+            target = st.selectbox("Beneficiario", options=list(amounts), key=f"revision-{batch_id}-{version}")
+            amount = st.text_input(
+                "Nuevo importe en céntimos", value=str(amounts[target]), max_chars=19,
+                key=f"amount-{batch_id}-{version}-{target}",
+            )
+            if st.button("Guardar nueva versión", key=f"save-revision-{batch_id}-{version}-{target}"):
+                _perform_and_refresh(user_id, batch_id, version, "revise", beneficiary_id=target, amount_cents=amount)
 
     notice = st.session_state.get("payroll_notice")
     if notice and notice[0] == batch_id:

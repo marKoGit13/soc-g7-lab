@@ -41,6 +41,16 @@ def render_soc_panel(analyst_id):
              ("event_id", "ts_utc", "action", "reason_code", "resulting_state")}
             for event in trace
         ], hide_index=True)
+    hashes = [
+        {"Evento": event["event_id"], "Versión": event.get("version", ""),
+         "Huella aprobada": event.get("approved_sha256", ""),
+         "Huella recalculada": event.get("observed_sha256", "")}
+        for event in trace if event.get("approved_sha256") or event.get("observed_sha256")
+    ]
+    if hashes:
+        with st.expander("Huellas de integridad"):
+            st.dataframe(hashes, hide_index=True)
+
     if sections:
         with st.expander("Secciones recuperadas"):
             for section in sections:

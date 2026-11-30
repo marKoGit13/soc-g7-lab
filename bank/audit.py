@@ -14,7 +14,7 @@ EVENT_FIELDS = (
     "event_id", "ts_utc", "run_id", "correlation_id", "case_id", "source", "phase",
     "actor_id", "rol", "action", "object_id", "decision", "reason_code", "resulting_state",
     "amount_cents", "balance_before_cents", "balance_after_cents", "rows_returned",
-    "version", "distinct_approvals", "required_approvals",
+    "version", "distinct_approvals", "required_approvals", "approved_sha256", "observed_sha256",
 )
 
 
@@ -23,6 +23,7 @@ def write_event(
     decision, reason_code, resulting_state, amount_cents=None,
     balance_before_cents=None, balance_after_cents=None, rows_returned=None,
     version=None, distinct_approvals=None, required_approvals=None,
+    approved_sha256=None, observed_sha256=None,
 ):
     db.execute(
         """
@@ -30,8 +31,8 @@ def write_event(
             event_id, ts_utc, run_id, correlation_id, case_id, source, phase,
             actor_id, rol, action, object_id, decision, reason_code, resulting_state,
             amount_cents, balance_before_cents, balance_after_cents, rows_returned,
-            version, distinct_approvals, required_approvals
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            version, distinct_approvals, required_approvals, approved_sha256, observed_sha256
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(correlation_id)
         WHERE action = 'transfer_requested' AND decision = 'allowed'
         DO NOTHING
@@ -43,7 +44,7 @@ def write_event(
             correlation_id, case_id, "lab_app", "after", actor_id, rol, action, object_id,
             decision, reason_code, resulting_state, amount_cents,
             balance_before_cents, balance_after_cents, rows_returned,
-            version, distinct_approvals, required_approvals,
+            version, distinct_approvals, required_approvals, approved_sha256, observed_sha256,
         ),
     )
 

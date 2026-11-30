@@ -49,6 +49,10 @@ def _generate(payload):
 
 def _primary_event(events):
     outcomes = (
+        ("S2-R2", "integrity_mismatch", "denied", None),
+        ("S2-R2", "approval_hash_mismatch", "denied", None),
+        ("S2-R2", "integrity_missing", "denied", None),
+        ("S2-R2", "integrity_verified", "allowed", "posted"),
         ("S1-R1", "transfer_committed", "allowed", "posted"),
         ("S1-R1", "mfa_denied", "denied", None),
         ("S1-R2", "movements_allowed", "allowed", "returned"),
@@ -83,6 +87,19 @@ def _verified_fact(event):
         rows = event.get("rows_returned")
         count = f" Movimientos devueltos: {rows}." if type(rows) is int and rows >= 0 else ""
         return result, f"{statement}{target}.{count}"
+
+    if event.get("case_id") == "S2-R2":
+        batch = event.get("object_id") or "indicado"
+        version = event.get("version")
+        scope = f"lote {batch}" + (f" v{version}" if type(version) is int else "")
+        if action == "integrity_verified":
+            return "verificada", f"La huella recalculada del {scope} coincide con la huella aprobada."
+        reasons = {
+            "integrity_mismatch": "las huellas aprobada y recalculada difieren",
+            "approval_hash_mismatch": "una aprobación está vinculada a otra huella",
+            "integrity_missing": "falta evidencia de integridad vinculada a las firmas",
+        }
+        return "bloqueada", f"Se bloqueó la operación del {scope} porque {reasons[action]}."
 
     if event.get("case_id") == "S2-R1":
         outcomes = {
@@ -199,6 +216,10 @@ def analyze_case(events, sections):
     ]
     context = json.dumps({
         "hecho_verificado": fact,
+        "huellas_coinciden": (
+            primary["approved_sha256"] == primary["observed_sha256"]
+            if primary.get("approved_sha256") and primary.get("observed_sha256") else None
+        ),
         "eventos": {f"E{index}": event for index, event in enumerate(event_context, 1)},
         "guias": {alias: guide.text[:550] for alias, guide in guides.items()},
     }, ensure_ascii=False)

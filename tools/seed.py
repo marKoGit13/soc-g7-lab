@@ -41,10 +41,17 @@ def seed(fixtures):
             "version": "INTEGER CHECK (version > 0)",
             "distinct_approvals": "INTEGER CHECK (distinct_approvals >= 0)",
             "required_approvals": "INTEGER CHECK (required_approvals > 0)",
+            "approved_sha256": "TEXT CHECK (approved_sha256 IS NULL OR length(approved_sha256) = 64)",
+            "observed_sha256": "TEXT CHECK (observed_sha256 IS NULL OR length(observed_sha256) = 64)",
         }
         for column, declaration in additions.items():
             if column not in audit_columns:
                 db.execute(f"ALTER TABLE audit_events ADD COLUMN {column} {declaration}")
+        approval_columns = {row["name"] for row in db.execute("PRAGMA table_info(payroll_approvals)")}
+        if "content_sha256" not in approval_columns:
+            db.execute(
+                "ALTER TABLE payroll_approvals ADD COLUMN content_sha256 TEXT CHECK (content_sha256 IS NULL OR length(content_sha256) = 64)"
+            )
         if db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             print("Datos existentes conservados.")
             return
