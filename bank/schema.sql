@@ -51,3 +51,24 @@ CREATE TABLE IF NOT EXISTS payroll_items (
     amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
     PRIMARY KEY (batch_id, beneficiary_id)
 ) STRICT;
+
+CREATE TABLE IF NOT EXISTS totp_credentials (
+    user_id TEXT PRIMARY KEY REFERENCES users(id),
+    secret TEXT NOT NULL,
+    last_used_step INTEGER NOT NULL DEFAULT -1
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS mfa_challenges (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    transfer_id TEXT NOT NULL REFERENCES transfers(id),
+    source_id TEXT NOT NULL REFERENCES accounts(id),
+    destination_id TEXT NOT NULL REFERENCES accounts(id),
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    expires_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 5),
+    consumed INTEGER NOT NULL DEFAULT 0 CHECK (consumed IN (0, 1))
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS mfa_by_transfer
+    ON mfa_challenges(user_id, transfer_id, expires_at);
