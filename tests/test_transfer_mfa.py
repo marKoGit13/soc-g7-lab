@@ -5,11 +5,13 @@ from contextlib import closing
 from datetime import datetime, timezone
 from io import StringIO
 from pathlib import Path
+from sqlite3 import IntegrityError
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from pyotp import TOTP, random_base32
 
+from bank.audit import export_audit
 from bank.db import connect
 from bank.identity import authenticate
 from bank.transfer_mfa import confirm_transfer, request_challenge
@@ -77,6 +79,53 @@ class TransferMfaTest(unittest.TestCase):
         self.assertEqual(status, "ready")
         self.assertEqual(confirm_transfer("P-01", other_challenge, self.code), "reused")
         self.assertEqual(self.balances_and_movements(), ([30000, 45000], 8))
+
+
+    def test_audit_correlation_and_repeatable_export(self):
+        self.assertEqual(request_challenge("P-01", "T-001"), ("ready", self.challenge))
+        self.assertEqual(confirm_transfer("P-01", self.challenge, ""), "missing")
+        self.assertEqual(confirm_transfer("P-01", self.challenge, self.code), "posted")
+        self.assertEqual(confirm_transfer("P-01", self.challenge, self.code), "unavailable")
+
+        destination = Path(self.enterContext(TemporaryDirectory())) / "events.jsonl"
+        self.assertEqual(export_audit(destination), 5)
+        first = destination.read_bytes()
+        self.assertEqual(export_audit(destination), 5)
+        self.assertEqual(destination.read_bytes(), first)
+
+        events = [json.loads(line) for line in first.splitlines()]
+        self.assertEqual([e["action"] for e in events], [
+            "transfer_requested", "mfa_denied", "mfa_verified", "transfer_committed", "mfa_denied",
+        ])
+        self.assertEqual(len({e["event_id"] for e in events}), len(events))
+        self.assertEqual(len({e["correlation_id"] for e in events}), 1)
+        self.assertEqual([e["reason_code"] for e in events], [
+            "mfa_required", "missing", "valid_totp", "mfa_verified", "challenge_consumed",
+        ])
+        self.assertEqual(events[3]["balance_before_cents"], 35000)
+        self.assertEqual(events[3]["balance_after_cents"], 30000)
+        for event in events:
+            self.assertEqual(event["object_id"], "T-001")
+            self.assertTrue({"secret", "code", "password", "challenge_id"}.isdisjoint(event))
+            self.assertTrue({self.secret, self.code, self.challenge, PASSWORD}.isdisjoint(event.values()))
+
+    def test_audit_error_rolls_back_entire_transfer(self):
+        with closing(connect()) as db:
+            db.executescript("""
+                CREATE TRIGGER fail_audit
+                BEFORE INSERT ON audit_events
+                WHEN NEW.action = 'transfer_committed'
+                BEGIN
+                    SELECT RAISE(ABORT, 'audit unavailable');
+                END;
+            """)
+        with self.assertRaisesRegex(IntegrityError, "audit unavailable"):
+            confirm_transfer("P-01", self.challenge, self.code)
+        self.assertEqual(self.balances_and_movements(), ([35000, 40000], 6))
+        with closing(connect()) as db:
+            self.assertEqual(db.execute("SELECT status FROM transfers WHERE id = 'T-001'").fetchone()[0], "pending")
+            self.assertEqual(db.execute("SELECT consumed FROM mfa_challenges WHERE id = ?", (self.challenge,)).fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0], 1)
 
 
 if __name__ == "__main__":

@@ -72,3 +72,30 @@ CREATE TABLE IF NOT EXISTS mfa_challenges (
 
 CREATE INDEX IF NOT EXISTS mfa_by_transfer
     ON mfa_challenges(user_id, transfer_id, expires_at);
+
+CREATE TABLE IF NOT EXISTS audit_events (
+    seq INTEGER PRIMARY KEY,
+    event_id TEXT NOT NULL UNIQUE,
+    ts_utc TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    correlation_id TEXT NOT NULL,
+    case_id TEXT NOT NULL,
+    source TEXT NOT NULL,
+    phase TEXT NOT NULL,
+    actor_id TEXT REFERENCES users(id),
+    rol TEXT NOT NULL,
+    action TEXT NOT NULL,
+    object_id TEXT,
+    decision TEXT NOT NULL CHECK (decision IN ('allowed', 'denied')),
+    reason_code TEXT NOT NULL,
+    resulting_state TEXT NOT NULL,
+    amount_cents INTEGER,
+    balance_before_cents INTEGER,
+    balance_after_cents INTEGER
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS audit_one_accepted_transfer_request
+    ON audit_events(correlation_id)
+    WHERE action = 'transfer_requested' AND decision = 'allowed';
+
+CREATE INDEX IF NOT EXISTS audit_by_correlation ON audit_events(correlation_id, seq);

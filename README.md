@@ -11,3 +11,7 @@ Laboratorio de Seguridad de Sistemas para analizar incidentes bancarios simulado
 ## Evidencia previa
 
 El [índice de trazas del Anexo B](fixtures/baseline/README.md) contiene la línea base sintética de los cuatro casos.
+
+## Auditoría del laboratorio
+
+SQLite registra los eventos de MFA junto con las decisiones de la aplicación. Para exportar la evidencia de la ejecución, usar `sudo docker compose exec -T app python -m tools.export_audit`. El archivo `/data/audit/events.jsonl` se regenera desde SQLite conservando un registro por evento. Los eventos de una misma verificación comparten `correlation_id`.
