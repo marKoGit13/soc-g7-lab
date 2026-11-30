@@ -1,0 +1,25 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - app_data:/data
+    networks:
+      - soc
+
+  ollama:
+    image: ollama/ollama@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - soc
+
+networks:
+  soc:
+
+volumes:
+  app_data:
+  ollama_data:
