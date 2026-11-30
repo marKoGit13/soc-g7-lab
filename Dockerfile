@@ -6,7 +6,8 @@ RUN python -m pip install --no-cache-dir -r requirements.txt \
     && useradd --create-home --user-group --uid 10001 soc \
     && install -d -o soc -g soc /data
 
-COPY app.py .
+COPY app.py ui.py workflow.css ./
+COPY .streamlit ./.streamlit
 COPY bank ./bank
 COPY tools ./tools
 COPY soc ./soc

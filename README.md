@@ -1,41 +1,119 @@
-# Asistente SOC del Grupo 7
+# Asistente SOC para incidentes bancarios simulados
 
-Laboratorio de Seguridad de Sistemas para analizar incidentes bancarios simulados con Streamlit y Ollama. Usa datos ficticios.
+**Seguridad de Sistemas · Grupo 7 · Tema 9**
 
-## Inicio en EC2
+[Demostración](#demostración) · [Arquitectura](#arquitectura) · [Instalación](#instalación) · [Evaluación y evidencia](#evaluación-y-evidencia)
 
-1. Ejecutar `sudo docker compose up -d --build`.
-2. Descargar el modelo con `sudo docker compose exec -T ollama ollama pull qwen3:1.7b`.
-3. Acceder a Streamlit mediante un túnel SSH al puerto 8501 de la EC2.
+Este laboratorio reproduce decisiones de seguridad en Banca Personas y Banca Empresas. La aplicación aplica cuatro controles y registra sus resultados. El panel SOC conecta cada conclusión con un evento de auditoría y una guía de respuesta. Ollama ayuda a seleccionar la siguiente acción de revisión y el analista guarda su veredicto.
 
-## Evidencia previa
+Interbank es el caso de estudio. Las cuentas, los importes y los eventos de los escenarios son ficticios.
 
-El [índice de trazas del Anexo B](fixtures/baseline/README.md) contiene la línea base sintética de los cuatro casos.
+## Demostración
 
-## Auditoría del laboratorio
+En Streamlit, elige una cuenta de la barra lateral e ingresa su contraseña. El cambio vuelve a autenticar al usuario y conserva la planilla seleccionada como referencia cuando está disponible para la cuenta entrante.
 
-SQLite registra los eventos de MFA junto con las decisiones de la aplicación. Para exportar la evidencia de la ejecución, usar `sudo docker compose exec -T app python -m tools.export_audit`. El archivo `/data/audit/events.jsonl` se regenera desde SQLite conservando un registro por evento. Los eventos de una misma verificación comparten `correlation_id`.
+| Etapa | Cuenta | Qué mostrar |
+| --- | --- | --- |
+| Solicitud | `PRE-01` | Elige un lote en borrador y pulsa **Enviar a aprobación**. |
+| Firmas | `APR-01` y `APR-02` | Cada cuenta aprueba la misma versión. El recorrido identifica quién completó cada firma. |
+| Verificación y pago | `EXE-01` | Ejecuta el pago simulado. La aplicación compara las huellas antes del asiento. |
+| Análisis | `SOC-01` | Elige el incidente y pulsa **Analizar incidente**. El informe muestra el resultado verificado, las citas y la recomendación mientras Ollama la genera. |
+| Validación | `SOC-01` | Guarda el veredicto humano y revisa que el último nodo quede completado. |
 
-## Guías del SOC
+El recorrido de planillas en el panel de Empresa se actualiza cada tres segundos. Cada nodo usa registros del lote y la versión elegidos. En el panel SOC también se pueden seguir las consultas de movimientos y los intentos de transferencia.
 
-La [guía G-MFA](guides/G-MFA.md) documenta cómo interpretar una solicitud, un rechazo y un asiento de transferencia. Después de exportar la auditoría, usar `sudo docker compose exec -T app python -m tools.retrieve_guide`. El comando toma la correlación más reciente y admite `--correlation-id` para elegir otra.
+### Controles implementados
 
-## Panel SOC
+| Caso | Riesgo del escenario | Control y evidencia |
+| --- | --- | --- |
+| S1-R1 · Transferencia | Transacción sin segundo factor | TOTP ligado a la orden. La operación sin código queda pendiente. [G-MFA](guides/G-MFA.md) |
+| S1-R2 · Movimientos | Consulta de otra cuenta | Validación de titularidad en el servidor. La consulta ajena devuelve cero movimientos. [G-ACC](guides/G-ACC.md) |
+| S2-R1 · Planilla | Pago con firmas insuficientes | Dos aprobadores distintos sobre la misma versión. El servidor bloquea el pago con una sola firma. [G-APR](guides/G-APR.md) |
+| S2-R2 · Integridad | Diferencia entre el lote aprobado y el ejecutado | Huella SHA-256 vinculada a las firmas. El servidor bloquea el asiento si las huellas difieren. [G-INT](guides/G-INT.md) |
 
-Ingresa como `SOC-01` con su credencial local. Pulsa «Actualizar auditoría», elige la correlación y pulsa «Analizar incidente». El panel verifica el resultado y resuelve las citas contra los eventos y guías recuperados. El borrador de Ollama se guarda junto con el veredicto del analista, las citas y la hora de revisión.
+## Arquitectura
 
-## Consulta de movimientos
+```mermaid
+flowchart TD
+    U["Navegador"] -->|Túnel SSH| S["Streamlit en EC2"]
+    S --> B["Controles bancarios"]
+    B --> D["SQLite y auditoría JSONL"]
+    S --> P["Panel SOC"]
+    D --> P
+    G["Guías Markdown"] --> P
+    P -->|Red de Docker Compose| O["Ollama"]
+```
 
-Entra como `P-01` y consulta `C-101` para verificar un acceso propio. La consulta de `C-202` debe mostrar «Acceso denegado». El analista puede recuperar la [guía G-ACC](guides/G-ACC.md) para ambas decisiones.
+Compose publica Streamlit en `127.0.0.1:8501` del host. La aplicación consulta a Ollama por la red de Compose. Los datos SQLite y el modelo se guardan en volúmenes persistentes.
 
-## Doble aprobación de planillas
+El panel recupera la guía del evento decisivo y arma el resultado y las citas a partir de la evidencia. Ollama devuelve una recomendación de un conjunto acotado con un esquema JSON de un campo. La interfaz muestra los fragmentos válidos a medida que llegan. Si el flujo queda incompleto o devuelve un valor inválido, el informe conserva el resultado comprobado y etiqueta la recomendación de respaldo como guía aplicada.
 
-`PRE-01` envía el lote a aprobación. `APR-01` y `APR-02` aprueban la misma versión por separado. `EXE-01` puede ejecutar el pago simulado cuando hay dos firmas válidas. El panel SOC cita la [guía G-APR](guides/G-APR.md) y el evento de auditoría del intento.
+## Instalación
 
-## Integridad de planillas
+### 1. Arrancar los servicios
 
-Cada aprobación se vincula con la huella SHA-256 de la versión. El identificador ficticio del beneficiario representa también su destino en el laboratorio. El ejecutor compara la huella aprobada y la recalculada antes del asiento. Desde el panel del preparador, «Crear nueva versión» conserva la versión anterior y abre un borrador con cero firmas vigentes. La [guía G-INT](guides/G-INT.md) describe la verificación. La prueba de integridad reproduce diferencias de huellas en una base temporal.
+Ejecuta en un host Linux con Python 3, Docker Engine, Docker Compose y Git. Si tu usuario ya tiene permisos de Docker, puedes omitir `sudo`.
 
-## Pruebas de recuperación y citas
+```bash
+git clone https://github.com/marKoGit13/soc-g7-lab.git
+cd soc-g7-lab
+sudo docker compose up -d --build
+sudo docker compose exec -T ollama ollama pull qwen3:1.7b
+```
 
-La matriz `tests/test_guide_matrix.py` usa respuestas simuladas para verificar las cuatro guías, las citas válidas y el rechazo de referencias inventadas. En la EC2, ejecutar `sudo docker compose exec -T app python - < tests/test_guide_matrix.py`.
+### 2. Inicializar las cuentas de una instalación nueva
+
+```bash
+mkdir -p runtime
+chmod 700 runtime
+python3 -m tools.seed --make-demo-passwords runtime/demo-passwords.json
+sudo docker compose exec -T app python -m tools.seed --if-empty < runtime/demo-passwords.json
+```
+
+Conserva el archivo de contraseñas en `runtime/` y consulta el valor localmente cuando cambies de cuenta. Una instalación existente usa sus credenciales actuales.
+
+Para probar TOTP con `P-01`, ejecuta `sudo docker compose exec -T app python -m tools.enroll_totp P-01` y registra el secreto en tu autenticador. El secreto se muestra en la terminal del operador.
+
+### 3. Abrir el panel
+
+Si lo instalaste en una EC2, abre un túnel desde tu equipo con la IP pública actual.
+
+```bash
+ssh -N -L 8501:127.0.0.1:8501 -i /ruta/labsuser.pem ubuntu@IP_EC2
+```
+
+Abre [http://127.0.0.1:8501](http://127.0.0.1:8501).
+
+## Evaluación y evidencia
+
+| Evidencia | Contenido |
+| --- | --- |
+| [Línea base EV6](fixtures/baseline/README.md) | Cuatro escenarios sintéticos previos a los controles. |
+| [Regresión de controles](tools/regression_c17.py) | Ocho resultados verificados en EC2. Un bloqueo y una operación legítima por control. |
+| [Consultas de evaluación](fixtures/evaluation/C19-consultas.json) | Doce consultas con la respuesta esperada y los eventos de referencia. |
+| [Resultados C20](docs/evidencias/C20-evaluacion-soc.md) | Medición de la versión original, previa al cambio del panel y del formato de salida. |
+
+La medición original de C20 obtuvo **9/12** resultados técnicos, **5/8** pares de citas correctos y **4/4** abstenciones. Los tiempos de Q01 fueron **42,41 s en frío** y **28,68 s de mediana en caliente**. El registro conserva los tres fallos de formato observados antes del ajuste. La evaluación de la versión actual distingue los informes verificados, las recomendaciones de Ollama y las que usaron la guía de respaldo.
+
+### Pruebas y registros
+
+```bash
+sudo docker compose exec -T app python - < tests/test_guide_matrix.py
+sudo docker compose exec -T app python - < tests/test_soc_analysis.py
+sudo docker compose exec -T app python - < tests/test_workflow.py
+sudo docker compose exec -T app python -m tools.export_audit
+```
+
+La exportación genera `/data/audit/events.jsonl` desde SQLite. Los eventos del mismo intento comparten `correlation_id`. Las planillas se siguen por lote y versión a través de los intentos.
+
+## Estructura
+
+| Ruta | Contenido |
+| --- | --- |
+| [app.py](app.py) y [ui.py](ui.py) | Sesión, navegación y vista del recorrido |
+| [bank/](bank/) | Controles, estado bancario y registros de auditoría |
+| [soc/](soc/) y [guides/](guides/) | Recuperación, análisis, seguimiento del proceso y revisión |
+| [fixtures/](fixtures/) | Datos ficticios y consultas reproducibles |
+| [tests/](tests/) y [tools/](tools/) | Pruebas y herramientas operativas |
+
+Proyecto académico del Grupo 7 de Seguridad de Sistemas.

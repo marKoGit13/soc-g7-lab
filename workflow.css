@@ -1,0 +1,29 @@
+.soc-flow { border: 1px solid #73928a66; border-radius: 14px; padding: 1rem 1.15rem; margin: .35rem 0 1rem; }
+.soc-flow h3 { font-size: 1rem; padding: 0; margin: 0 0 1.05rem; }
+.soc-flow ol { display: grid; grid-template-columns: repeat(var(--stages), minmax(0, 1fr)); padding: 0; margin: 0; list-style: none; }
+.soc-node { position: relative; display: flex; flex-direction: column; gap: .16rem; padding: 0 .35rem; padding-top: 2.4rem; min-width: 0; overflow-wrap: anywhere; }
+.soc-node::before { content: ""; position: absolute; top: .9rem; left: calc(-100% + 1.8rem); width: calc(100% - 1.45rem); height: 2px; background: #73928a66; }
+.soc-node:first-child::before { display: none; }
+.soc-dot { position: absolute; inset: 0 auto auto .35rem; border-radius: 50%; width: 1.8rem; height: 1.8rem; display: grid; place-content: center; background: #e3ece9; color: #235951; font-size: .8rem; font-weight: 700; }
+.soc-node.done .soc-dot, .soc-node.active .soc-dot { background: #067267; color: #fff; }
+.soc-node.blocked .soc-dot { background: #a74737; color: #fff; }
+.soc-node.done::before, .soc-node.active::before { background: #1ca58f; }
+.soc-node.blocked::before { background: #c2604e; }
+.soc-node strong { font-size: .88rem; line-height: 1.2; }
+.soc-node span:not(.soc-dot) { font-size: .78rem; line-height: 1.3; }
+.soc-node small { font-size: .71rem; opacity: .8; }
+.soc-node.current:not(.pending) .soc-dot { outline: 3px solid #33bc9c65; outline-offset: 2px; }
+.soc-node.current:not(:first-child):not(.pending)::before {
+  background-image: linear-gradient(90deg, transparent, #e7fff7 45%, transparent 70%);
+  background-size: 2rem 100%; background-repeat: no-repeat;
+  animation: soc-signal 2s linear infinite;
+}
+@keyframes soc-signal { from { background-position: left; } to { background-position: right; } }
+@media (max-width: 780px) {
+  .soc-flow ol { grid-template-columns: 1fr; }
+  .soc-node { padding: .12rem .25rem .85rem 2.9rem; min-height: 3.45rem; }
+  .soc-node::before { inset: auto auto 100% 1.18rem; width: 2px; height: calc(3.45rem - 1.8rem); transform: translateY(100%); top: calc(-3.45rem + 1.8rem); }
+  .soc-node.current:not(:first-child):not(.pending)::before { background-size: 100% 1rem; animation-name: soc-signal-mobile; }
+  @keyframes soc-signal-mobile { from { background-position: top; } to { background-position: bottom; } }
+}
+@media (prefers-reduced-motion: reduce) { .soc-node.current::before { animation: none !important; } }
