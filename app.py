@@ -2,6 +2,7 @@ import streamlit as st
 
 from bank.identity import authenticate
 from bank.transfer_mfa import confirm_transfer, request_challenge, transfer_for_client
+from soc.panel import render_soc_panel
 
 st.set_page_config(page_title="Asistente SOC")
 st.title("Asistente SOC")
@@ -23,6 +24,10 @@ st.caption(f"Sesión iniciada como {user_id}")
 if st.button("Cerrar sesión"):
     st.session_state.clear()
     st.rerun()
+
+if role == "analista":
+    render_soc_panel(user_id)
+    st.stop()
 
 if role != "cliente":
     st.info("Tu sesión está activa. Esta pantalla muestra las transferencias de Banca Personas.")

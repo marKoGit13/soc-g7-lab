@@ -1,0 +1,166 @@
+import json
+import re
+from dataclasses import dataclass
+from urllib.request import Request, urlopen
+from uuid import uuid4
+
+MODEL = "qwen3:1.7b"
+OLLAMA_URL = "http://ollama:11434/api/generate"
+RESPONSE_FIELDS = {"resumen", "resultado", "evento", "guia", "incertidumbre", "siguiente_paso"}
+INLINE_REFERENCE = re.compile(r"\[(?:evt-|EV6-|G-|[EG]\d+\])", flags=re.IGNORECASE)
+
+
+class AnalysisError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class Analysis:
+    id: str
+    correlation_id: str
+    model: str
+    verified_fact: str
+    result: str
+    summary: str
+    event_id: str
+    guide_citation: str
+    uncertainty: str
+    next_step: str
+
+
+def _generate(payload):
+    request = Request(
+        OLLAMA_URL,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urlopen(request, timeout=60) as stream:
+            response = json.load(stream)
+    except (OSError, ValueError) as error:
+        raise AnalysisError("Ollama no respondió con una salida utilizable.") from error
+    if not isinstance(response, dict) or response.get("done") is not True:
+        raise AnalysisError("La respuesta de Ollama quedó incompleta.")
+    try:
+        return response.get("model", MODEL), json.loads(response["response"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise AnalysisError("Ollama devolvió una respuesta sin el formato esperado.") from error
+
+
+def _primary_event(events):
+    for action, decision in (("transfer_committed", "allowed"), ("mfa_denied", "denied")):
+        for event in reversed(events):
+            if (
+                event.get("case_id") == "S1-R1"
+                and event.get("action") == action
+                and event.get("decision") == decision
+                and (action != "transfer_committed" or event.get("resulting_state") == "posted")
+            ):
+                return event
+    raise AnalysisError("Evidencia insuficiente para determinar el resultado de la transferencia.")
+
+
+def _verified_fact(event):
+    order = event.get("object_id")
+    order_text = f"de la orden {order}" if order else "de la transferencia"
+    if event["action"] == "transfer_committed":
+        cents = event.get("amount_cents")
+        units, decimals = divmod(cents, 100) if type(cents) is int and cents > 0 else (None, None)
+        amount = f" por S/ {units}.{decimals:02d}" if units is not None else ""
+        return "registrada", f"Se registró la transferencia {order_text}{amount}."
+
+    reasons = {
+        "missing": "faltó el código del autenticador",
+        "invalid": "el código era incorrecto",
+        "expired": "venció el desafío",
+        "locked": "se agotaron los intentos",
+        "reused": "el código ya se había usado",
+        "challenge_consumed": "la verificación ya estaba consumida",
+        "not_enrolled": "faltaba configurar el autenticador",
+        "insufficient": "el saldo era insuficiente",
+    }
+    reason = reasons.get(event.get("reason_code"))
+    detail = f" porque {reason}" if reason else ""
+    return "rechazada", f"Se rechazó la confirmación {order_text}{detail}."
+
+
+def _format_schema(result, event_reference, guide_references):
+    return {
+        "type": "object",
+        "properties": {
+            "resumen": {"type": "string"},
+            "resultado": {"type": "string", "enum": [result]},
+            "evento": {"type": "string", "enum": [event_reference]},
+            "guia": {"type": "string", "enum": sorted(guide_references)},
+            "incertidumbre": {"type": "string"},
+            "siguiente_paso": {"type": "string"},
+        },
+        "required": sorted(RESPONSE_FIELDS),
+        "additionalProperties": False,
+    }
+
+
+def _validated_text(response, result, event_reference, guide_references):
+    if (
+        not isinstance(response, dict)
+        or response.keys() != RESPONSE_FIELDS
+        or not all(isinstance(value, str) for value in response.values())
+    ):
+        raise AnalysisError("La respuesta de Ollama tiene campos incompletos o inválidos.")
+    if response["resultado"] != result:
+        raise AnalysisError("El resultado del modelo no coincide con la auditoría.")
+    if response["evento"] != event_reference or response["guia"] not in guide_references:
+        raise AnalysisError("La respuesta contiene citas sin respaldo en la evidencia recuperada.")
+
+    text = tuple(response[key].strip() for key in ("resumen", "incertidumbre", "siguiente_paso"))
+    if not text[0] or not text[2] or any(INLINE_REFERENCE.search(value) or len(value) > 600 for value in text):
+        raise AnalysisError("El borrador presenta texto incompleto o referencias fuera de los campos de citas.")
+    return text
+
+
+def analyze_case(events, sections):
+    events = tuple(events)
+    if not events or len({event.get("correlation_id") for event in events}) != 1:
+        raise AnalysisError("Selecciona una correlación con evidencia de un incidente.")
+    primary = _primary_event(events)
+    if not primary.get("event_id") or not primary.get("correlation_id"):
+        raise AnalysisError("La evidencia no contiene identificadores verificables.")
+    result, fact = _verified_fact(primary)
+    event_keys = {primary["action"], primary.get("reason_code")}
+    guides = {f"G{index}": section for index, section in enumerate(sections, 1)
+              if event_keys & section.keys}
+    if not guides:
+        raise AnalysisError("Evidencia insuficiente: falta una sección de guía para el evento decisivo.")
+
+    context_events = [primary] + [event for event in events[-5:] if event is not primary]
+    event_context = [
+        {key: event[key] for key in ("action", "reason_code", "resulting_state", "object_id", "amount_cents")
+         if key in event}
+        for event in context_events
+    ]
+    context = json.dumps({
+        "hecho_verificado": fact,
+        "eventos": {f"E{index}": event for index, event in enumerate(event_context, 1)},
+        "guias": {alias: guide.text[:550] for alias, guide in guides.items()},
+    }, ensure_ascii=False)
+    prompt = (
+        "Eres analista SOC de un laboratorio. Redacta un borrador breve en español fiel al hecho "
+        "verificado y a los registros. Usa una frase para resumen y otra para siguiente_paso. "
+        "Expresa incertidumbre solo si corresponde, en otro caso escribe una cadena vacía. "
+        "Usa los alias de cita solo en evento y guia. Utiliza únicamente el contexto siguiente.\n"
+        f"{context}"
+    )
+    model, response = _generate({
+        "model": MODEL,
+        "prompt": prompt,
+        "stream": False,
+        "think": False,
+        "format": _format_schema(result, "E1", guides),
+        "options": {"temperature": 0, "num_ctx": 2048, "num_predict": 200},
+    })
+    summary, uncertainty, next_step = _validated_text(response, result, "E1", guides)
+    return Analysis(
+        id=f"analysis-{uuid4().hex}", correlation_id=primary["correlation_id"], model=model,
+        verified_fact=fact, result=result, summary=summary, event_id=primary["event_id"],
+        guide_citation=guides[response["guia"]].citation, uncertainty=uncertainty, next_step=next_step,
+    )

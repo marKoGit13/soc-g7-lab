@@ -99,3 +99,21 @@ CREATE UNIQUE INDEX IF NOT EXISTS audit_one_accepted_transfer_request
     WHERE action = 'transfer_requested' AND decision = 'allowed';
 
 CREATE INDEX IF NOT EXISTS audit_by_correlation ON audit_events(correlation_id, seq);
+
+CREATE TABLE IF NOT EXISTS soc_reviews (
+    analysis_id TEXT PRIMARY KEY,
+    ts_utc TEXT NOT NULL,
+    analyst_id TEXT NOT NULL REFERENCES users(id),
+    correlation_id TEXT NOT NULL,
+    model TEXT NOT NULL,
+    verdict TEXT NOT NULL CHECK (verdict IN ('correcto', 'requiere_correccion', 'evidencia_insuficiente')),
+    note TEXT NOT NULL,
+    event_id TEXT NOT NULL REFERENCES audit_events(event_id),
+    guide_citation TEXT NOT NULL,
+    verified_fact TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    uncertainty TEXT NOT NULL,
+    next_step TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS soc_reviews_by_correlation ON soc_reviews(correlation_id, ts_utc);
