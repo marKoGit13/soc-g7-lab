@@ -10,7 +10,7 @@ Interbank es el caso de estudio. Las cuentas, los importes y los eventos de los 
 
 ## Demostración
 
-En Streamlit, elige una cuenta de la barra lateral e ingresa su contraseña. El cambio vuelve a autenticar al usuario y conserva la planilla seleccionada como referencia cuando está disponible para la cuenta entrante.
+En Streamlit, pulsa **Entrar**, abre el servicio y elige un riesgo. Recorre la evidencia previa y pulsa **Probar el tratamiento**. El caso indica qué actor usar y qué acción corresponde.
 
 | Etapa | Cuenta | Qué mostrar |
 | --- | --- | --- |
@@ -25,11 +25,11 @@ El recorrido de planillas en el panel de Empresa se actualiza cada tres segundos
 
 ### Exposición por servicio
 
-La portada abre un panel con el catálogo de actores y los dos servicios. Cada servicio lleva a sus dos riesgos. La traza EV6 permite recorrer el escenario previo y abrir cada evento JSONL. En la vista de tratamiento, los actores operan con sus credenciales de laboratorio y el SOC consulta los eventos del caso seleccionado.
+La línea de tiempo encabeza cada caso. El área central presenta la traza previa y después los controles, los actores y el asistente SOC. **Datos y guías**, al pie, muestra el evento sintético seleccionado, los registros JSONL del tratamiento y el Markdown de las guías.
 
-Pulsa **Preparar demo nueva** en la barra lateral después de autenticarte para crear una sesión aislada con los datos ficticios iniciales. Vuelve a ingresar con las contraseñas del laboratorio y usa el autenticador ya configurado. Pulsa **Volver a los datos del laboratorio** para salir de esa sesión. Las revisiones de la sesión de exposición duran mientras se mantenga abierta esa sesión del navegador.
+La primera autenticación dentro del tratamiento prepara una sesión aislada con los datos ficticios iniciales. Usa las contraseñas del laboratorio y el autenticador que ya configuraste. Cambia de actor desde el mismo caso. Si quieres repetirlo desde cero, abre **Reiniciar la sesión de exposición** y pulsa **Preparar demo nueva**.
 
-Identidad visual de referencia: [logotipo de Interbank](https://commons.wikimedia.org/wiki/File:Interbank_logo.svg). Fotografías de [Atlantic Money](https://unsplash.com/photos/j6LFEedJ2FM) y [Vitaly Gariev](https://unsplash.com/photos/Kul6JqIDA3I). Las fotos son ilustrativas.
+Identidad visual de referencia: [logotipo de Interbank](https://commons.wikimedia.org/wiki/File:Interbank_logo.svg). Fotografías de [Mikhail Fesenko](https://unsplash.com/photos/p6YWrjhmjhM), [Atlantic Money](https://unsplash.com/photos/j6LFEedJ2FM) y [Vitaly Gariev](https://unsplash.com/photos/Kul6JqIDA3I). Las fotos son ilustrativas.
 
 ### Controles implementados
 

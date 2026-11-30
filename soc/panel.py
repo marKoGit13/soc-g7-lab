@@ -74,7 +74,7 @@ def render_analysis(analyst_id, analysis):
                 st.rerun()
 
 
-def render_soc_panel(analyst_id, *, case_id=None, audit_path=AUDIT_PATH):
+def render_soc_panel(analyst_id, *, case_id=None, audit_path=AUDIT_PATH, progress=None, evidence=None):
     st.header("Panel SOC")
     refresh = st.button("Actualizar auditoría")
     if refresh or case_id or not st.session_state.get("audit_loaded"):
@@ -118,20 +118,26 @@ def render_soc_panel(analyst_id, *, case_id=None, audit_path=AUDIT_PATH):
     saved = st.session_state.get("soc_analysis")
     analysis = saved[1] if saved and saved[0] == evidence_key else None
     reviews = list_reviews(correlation_id)
-    flow = st.empty()
+    flow = st.empty() if progress is None else None
     last = trace[-1]
 
     def show_flow(running=False):
-        with flow.container():
-            if last.get("version") and last["case_id"] in {"S2-R1", "S2-R2"}:
-                stages = payroll_flow(analyst_id, last["object_id"], last["version"],
-                                      correlation_id=correlation_id, running=running)
-            else:
-                stages = decision_flow(trace, bool(analysis) or correlation_id in analyzed, bool(reviews), running)
-            render_flow("Recorrido del incidente", stages)
+        if last.get("version") and last["case_id"] in {"S2-R1", "S2-R2"}:
+            stages = payroll_flow(analyst_id, last["object_id"], last["version"],
+                                  correlation_id=correlation_id, running=running)
+        else:
+            stages = decision_flow(trace, bool(analysis) or correlation_id in analyzed, bool(reviews), running)
+        if progress:
+            progress(stages)
+        elif flow is not None:
+            with flow.container():
+                render_flow("Recorrido del incidente", stages)
 
     show_flow()
-    render_evidence(trace, sections)
+    if evidence:
+        evidence(trace, sections)
+    else:
+        render_evidence(trace, sections)
     if st.button("Analizar incidente", type="primary"):
         st.session_state.pop("soc_analysis", None)
         analysis = None
