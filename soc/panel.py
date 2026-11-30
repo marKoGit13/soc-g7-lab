@@ -3,7 +3,7 @@ from sqlite3 import Error as DatabaseError
 
 import streamlit as st
 
-from bank.audit import export_audit
+from bank.audit import AUDIT_PATH, export_audit
 from soc.analysis import AnalysisError, analyze_case
 from soc.retrieval import read_events, retrieve_sections
 from soc.reviews import VERDICTS, list_reviews, mark_analyzed, save_review
@@ -74,19 +74,19 @@ def render_analysis(analyst_id, analysis):
                 st.rerun()
 
 
-def render_soc_panel(analyst_id):
+def render_soc_panel(analyst_id, *, case_id=None, audit_path=AUDIT_PATH):
     st.header("Panel SOC")
     refresh = st.button("Actualizar auditoría")
-    if refresh or not st.session_state.get("audit_loaded"):
+    if refresh or case_id or not st.session_state.get("audit_loaded"):
         try:
-            export_audit()
+            export_audit(audit_path)
         except (OSError, DatabaseError):
             st.warning("La auditoría no se pudo actualizar.")
         else:
             st.session_state.audit_loaded = True
 
     try:
-        events = read_events()
+        events = read_events(audit_path)
     except (OSError, json.JSONDecodeError):
         st.info("Pulsa «Actualizar auditoría» para cargar los eventos.")
         return
@@ -97,8 +97,13 @@ def render_soc_panel(analyst_id):
             analyzed.add(event["correlation_id"])
         else:
             traces.setdefault(event["correlation_id"], []).append(event)
+    if case_id:
+        traces = {
+            key: matching for key, trace in traces.items()
+            if (matching := [event for event in trace if event["case_id"] == case_id])
+        }
     if not traces:
-        st.info("La auditoría aún no contiene eventos.")
+        st.info("Todavía no hay eventos de este caso. Ejecuta la prueba con el rol correspondiente.")
         return
 
     options = list(reversed(traces))

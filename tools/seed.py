@@ -32,7 +32,7 @@ def make_password_file(path, users):
     print("Archivo privado de contraseñas listo.")
 
 
-def seed(fixtures):
+def seed(fixtures, *, credentials=None):
     with closing(connect()) as db, db:
         db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA_PATH.read_text(encoding="utf-8"))
         audit_columns = {row["name"] for row in db.execute("PRAGMA table_info(audit_events)")}
@@ -56,14 +56,19 @@ def seed(fixtures):
             print("Datos existentes conservados.")
             return
 
-        passwords = json.load(sys.stdin)
+        if credentials is None:
+            passwords = json.load(sys.stdin)
         db.execute("INSERT INTO companies(id, name) VALUES (?, ?)", fixtures["company"])
 
         for user_id, role, company_id in fixtures["users"]:
-            salt = secrets.token_bytes(16)
+            if credentials is None:
+                salt = secrets.token_bytes(16)
+                digest = password_digest(passwords[user_id], salt)
+            else:
+                salt, digest = credentials[user_id]
             db.execute(
                 "INSERT INTO users(id, role, company_id, password_salt, password_hash) VALUES (?, ?, ?, ?, ?)",
-                (user_id, role, company_id, salt, password_digest(passwords[user_id], salt)),
+                (user_id, role, company_id, salt, digest),
             )
 
         db.executemany("INSERT INTO accounts(id, owner_id, balance_cents) VALUES (?, ?, ?)", fixtures["accounts"])
