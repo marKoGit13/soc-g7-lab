@@ -91,7 +91,8 @@ CREATE TABLE IF NOT EXISTS audit_events (
     resulting_state TEXT NOT NULL,
     amount_cents INTEGER,
     balance_before_cents INTEGER,
-    balance_after_cents INTEGER
+    balance_after_cents INTEGER,
+    rows_returned INTEGER CHECK (rows_returned >= 0)
 ) STRICT;
 
 CREATE UNIQUE INDEX IF NOT EXISTS audit_one_accepted_transfer_request

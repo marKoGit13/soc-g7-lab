@@ -1,6 +1,10 @@
+from decimal import Decimal
+from sqlite3 import Error as DatabaseError
+
 import streamlit as st
 
 from bank.identity import authenticate
+from bank.movements import list_movements
 from bank.transfer_mfa import confirm_transfer, request_challenge, transfer_for_client
 from soc.panel import render_soc_panel
 
@@ -30,8 +34,32 @@ if role == "analista":
     st.stop()
 
 if role != "cliente":
-    st.info("Tu sesión está activa. Esta pantalla muestra las transferencias de Banca Personas.")
+    st.info("Tu sesión está activa. Esta pantalla muestra el módulo Banca Personas.")
     st.stop()
+
+st.subheader("Movimientos")
+with st.form("movements"):
+    account_number = st.text_input("Número de cuenta", placeholder="C-101", max_chars=16)
+    if st.form_submit_button("Consultar movimientos"):
+        try:
+            movements = list_movements(user_id, account_number)
+        except DatabaseError:
+            st.error("La consulta no pudo completarse.")
+        else:
+            if movements is None:
+                st.error("Acceso denegado.")
+            else:
+                st.success(f"Consulta permitida. Movimientos: {len(movements)}.")
+                if movements:
+                    st.dataframe([
+                        {
+                            "ID": row["id"],
+                            "Fecha UTC": row["ts_utc"],
+                            "Descripción": row["description"],
+                            "Importe": f"S/ {Decimal(row['amount_cents']).scaleb(-2):.2f}",
+                        }
+                        for row in movements
+                    ], hide_index=True)
 
 st.subheader("Transferencia")
 order = transfer_for_client(user_id, "T-001")

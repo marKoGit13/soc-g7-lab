@@ -35,6 +35,9 @@ def make_password_file(path, users):
 def seed(fixtures):
     with closing(connect()) as db, db:
         db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA_PATH.read_text(encoding="utf-8"))
+        audit_columns = {row["name"] for row in db.execute("PRAGMA table_info(audit_events)")}
+        if "rows_returned" not in audit_columns:
+            db.execute("ALTER TABLE audit_events ADD COLUMN rows_returned INTEGER CHECK (rows_returned >= 0)")
         if db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             print("Datos existentes conservados.")
             return

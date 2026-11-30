@@ -23,3 +23,7 @@ La [guía G-MFA](guides/G-MFA.md) documenta cómo interpretar una solicitud, un 
 ## Panel SOC
 
 Ingresa como `SOC-01` con su credencial local. Pulsa «Actualizar auditoría», elige la correlación y pulsa «Analizar incidente». El panel verifica el resultado y resuelve las citas contra los eventos y guías recuperados. El borrador de Ollama se guarda junto con el veredicto del analista, las citas y la hora de revisión.
+
+## Consulta de movimientos
+
+Entra como `P-01` y consulta `C-101` para verificar un acceso propio. La consulta de `C-202` debe mostrar «Acceso denegado». El analista puede recuperar la [guía G-ACC](guides/G-ACC.md) para ambas decisiones.

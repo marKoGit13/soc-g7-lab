@@ -13,22 +13,22 @@ AUDIT_PATH = Path("/data/audit/events.jsonl")
 EVENT_FIELDS = (
     "event_id", "ts_utc", "run_id", "correlation_id", "case_id", "source", "phase",
     "actor_id", "rol", "action", "object_id", "decision", "reason_code", "resulting_state",
-    "amount_cents", "balance_before_cents", "balance_after_cents",
+    "amount_cents", "balance_before_cents", "balance_after_cents", "rows_returned",
 )
 
 
 def write_event(
     db, *, now, correlation_id, case_id, actor_id, rol, action, object_id,
     decision, reason_code, resulting_state, amount_cents=None,
-    balance_before_cents=None, balance_after_cents=None,
+    balance_before_cents=None, balance_after_cents=None, rows_returned=None,
 ):
     db.execute(
         """
         INSERT INTO audit_events (
             event_id, ts_utc, run_id, correlation_id, case_id, source, phase,
             actor_id, rol, action, object_id, decision, reason_code, resulting_state,
-            amount_cents, balance_before_cents, balance_after_cents
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            amount_cents, balance_before_cents, balance_after_cents, rows_returned
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(correlation_id)
         WHERE action = 'transfer_requested' AND decision = 'allowed'
         DO NOTHING
@@ -39,7 +39,7 @@ def write_event(
             os.environ.get("SOC_RUN_ID", "demo-ec2"),
             correlation_id, case_id, "lab_app", "after", actor_id, rol, action, object_id,
             decision, reason_code, resulting_state, amount_cents,
-            balance_before_cents, balance_after_cents,
+            balance_before_cents, balance_after_cents, rows_returned,
         ),
     )
 

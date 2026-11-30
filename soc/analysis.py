@@ -48,19 +48,38 @@ def _generate(payload):
 
 
 def _primary_event(events):
-    for action, decision in (("transfer_committed", "allowed"), ("mfa_denied", "denied")):
+    outcomes = (
+        ("S1-R1", "transfer_committed", "allowed", "posted"),
+        ("S1-R1", "mfa_denied", "denied", None),
+        ("S1-R2", "movements_allowed", "allowed", "returned"),
+        ("S1-R2", "movements_denied", "denied", "blocked"),
+    )
+    for case_id, action, decision, state in outcomes:
         for event in reversed(events):
             if (
-                event.get("case_id") == "S1-R1"
+                event.get("case_id") == case_id
                 and event.get("action") == action
                 and event.get("decision") == decision
-                and (action != "transfer_committed" or event.get("resulting_state") == "posted")
+                and (state is None or event.get("resulting_state") == state)
             ):
                 return event
-    raise AnalysisError("Evidencia insuficiente para determinar el resultado de la transferencia.")
+    raise AnalysisError("Evidencia insuficiente para determinar el resultado del incidente.")
 
 
 def _verified_fact(event):
+    action = event["action"]
+    if action in ("movements_allowed", "movements_denied"):
+        result, statement = (
+            ("permitida", "Se permitió la consulta de movimientos")
+            if action == "movements_allowed" else
+            ("denegada", "Se denegó la consulta de movimientos")
+        )
+        account = event.get("object_id")
+        target = f" de la cuenta {account}" if account else ""
+        rows = event.get("rows_returned")
+        count = f" Movimientos devueltos: {rows}." if type(rows) is int and rows >= 0 else ""
+        return result, f"{statement}{target}.{count}"
+
     order = event.get("object_id")
     order_text = f"de la orden {order}" if order else "de la transferencia"
     if event["action"] == "transfer_committed":
@@ -134,7 +153,7 @@ def analyze_case(events, sections):
 
     context_events = [primary] + [event for event in events[-5:] if event is not primary]
     event_context = [
-        {key: event[key] for key in ("action", "reason_code", "resulting_state", "object_id", "amount_cents")
+        {key: event[key] for key in ("action", "reason_code", "resulting_state", "object_id", "amount_cents", "rows_returned")
          if key in event}
         for event in context_events
     ]
