@@ -7,7 +7,11 @@ from uuid import uuid4
 MODEL = "qwen3:1.7b"
 OLLAMA_URL = "http://ollama:11434/api/generate"
 RESPONSE_FIELDS = {"resumen", "resultado", "evento", "guia", "incertidumbre", "siguiente_paso"}
-INLINE_REFERENCE = re.compile(r"\[(?:evt-|EV6-|G-|[EG]\d+\])", flags=re.IGNORECASE)
+INLINE_REFERENCE = re.compile(
+    r"\[(?:evt-|EV6-|G-)|\b(?:evt-[a-z0-9-]+|EV6-[0-9-]+|G-[a-z0-9-]+\s+§)",
+    flags=re.IGNORECASE,
+)
+INLINE_ALIAS = re.compile(r"\[([EG]\d+)\]|\b([EG]\d+)\b", flags=re.IGNORECASE)
 
 
 class AnalysisError(RuntimeError):
@@ -174,7 +178,7 @@ def _format_schema(result, event_reference, guide_references):
     }
 
 
-def _validated_text(response, result, event_reference, guide_references):
+def _validated_text(response, result, event_reference, guide_references, citations):
     if (
         not isinstance(response, dict)
         or response.keys() != RESPONSE_FIELDS
@@ -189,7 +193,13 @@ def _validated_text(response, result, event_reference, guide_references):
     text = tuple(response[key].strip() for key in ("resumen", "incertidumbre", "siguiente_paso"))
     if not text[0] or not text[2] or any(INLINE_REFERENCE.search(value) or len(value) > 600 for value in text):
         raise AnalysisError("El borrador presenta texto incompleto o referencias fuera de los campos de citas.")
-    return text
+    def resolve_alias(match):
+        alias = (match.group(1) or match.group(2)).upper()
+        if alias not in citations:
+            raise AnalysisError("El borrador menciona una cita que falta en el contexto.")
+        return citations[alias]
+
+    return tuple(INLINE_ALIAS.sub(resolve_alias, value) for value in text)
 
 
 def analyze_case(events, sections):
@@ -201,8 +211,10 @@ def analyze_case(events, sections):
         raise AnalysisError("La evidencia no contiene identificadores verificables.")
     result, fact = _verified_fact(primary)
     event_keys = {primary["action"], primary.get("reason_code")}
-    guides = {f"G{index}": section for index, section in enumerate(sections, 1)
-              if event_keys & section.keys}
+    guides = {
+        f"G{index}": section for index, section in enumerate(sections, 1)
+        if event_keys & section.keys and (not section.case_ids or primary["case_id"] in section.case_ids)
+    }
     if not guides:
         raise AnalysisError("Evidencia insuficiente: falta una sección de guía para el evento decisivo.")
 
@@ -238,7 +250,11 @@ def analyze_case(events, sections):
         "format": _format_schema(result, "E1", guides),
         "options": {"temperature": 0, "num_ctx": 2048, "num_predict": 200},
     })
-    summary, uncertainty, next_step = _validated_text(response, result, "E1", guides)
+    citations = {
+        f"E{index}": f"[{event['event_id']}]"
+        for index, event in enumerate(context_events, 1) if event.get("event_id")
+    } | {alias: section.citation for alias, section in guides.items()}
+    summary, uncertainty, next_step = _validated_text(response, result, "E1", guides, citations)
     return Analysis(
         id=f"analysis-{uuid4().hex}", correlation_id=primary["correlation_id"], model=model,
         verified_fact=fact, result=result, summary=summary, event_id=primary["event_id"],

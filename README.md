@@ -35,3 +35,7 @@ Entra como `P-01` y consulta `C-101` para verificar un acceso propio. La consult
 ## Integridad de planillas
 
 Cada aprobación se vincula con la huella SHA-256 de la versión. El identificador ficticio del beneficiario representa también su destino en el laboratorio. El ejecutor compara la huella aprobada y la recalculada antes del asiento. Desde el panel del preparador, «Crear nueva versión» conserva la versión anterior y abre un borrador con cero firmas vigentes. La [guía G-INT](guides/G-INT.md) describe la verificación. La prueba de integridad reproduce diferencias de huellas en una base temporal.
+
+## Pruebas de recuperación y citas
+
+La matriz `tests/test_guide_matrix.py` usa respuestas simuladas para verificar las cuatro guías, las citas válidas y el rechazo de referencias inventadas. En la EC2, ejecutar `sudo docker compose exec -T app python - < tests/test_guide_matrix.py`.
