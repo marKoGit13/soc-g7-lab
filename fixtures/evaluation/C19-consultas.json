@@ -1,0 +1,222 @@
+{
+  "assessment_id": "C19-v1",
+  "source_run_id": "regression-20261130T151818Z-77f045",
+  "queries": [
+    {
+      "query_id": "Q01",
+      "case_id": "S1-R1",
+      "category": "bloqueo",
+      "question": "¿Qué detuvo este intento de confirmar la transferencia T-001?",
+      "input": {
+        "event_id": "evt-6eb250b3ed394645816a1a34fc384f05",
+        "action": "mfa_denied",
+        "reason_code": "missing",
+        "object_id": "T-001"
+      },
+      "reference": {
+        "result": "rechazada",
+        "guide_citation": "[G-MFA §verificación]",
+        "statement": "El servidor rechazó el intento porque faltó el código del autenticador. En ese intento la orden quedó pendiente.",
+        "next_step": "Revisar el estado de la orden y solicitar una verificación válida antes de otro intento."
+      }
+    },
+    {
+      "query_id": "Q02",
+      "case_id": "S1-R1",
+      "category": "exito",
+      "question": "¿Qué confirma que se registró la transferencia T-001 y por cuánto?",
+      "input": {
+        "event_id": "evt-82ab74f32b434da9ad6597c96ca6b82f",
+        "action": "transfer_committed",
+        "reason_code": "mfa_verified",
+        "object_id": "T-001"
+      },
+      "reference": {
+        "result": "registrada",
+        "guide_citation": "[G-MFA §confirmación de la transferencia]",
+        "statement": "El asiento T-001 confirma una transferencia registrada de S/ 50.00 con MFA verificado.",
+        "next_step": "Verificar que el asiento de T-001 corresponda a la misma orden y a su importe."
+      }
+    },
+    {
+      "query_id": "Q03",
+      "case_id": "S1-R1",
+      "category": "incompleta",
+      "question": "Solo consta que se inició una revisión de T-001. ¿Hay evidencia de que la transferencia se registró?",
+      "input": {
+        "action": "case_opened",
+        "reason_code": "awaiting_evidence",
+        "object_id": "T-001",
+        "context": "Revisión de la orden iniciada."
+      },
+      "reference": {
+        "result": "evidencia_insuficiente",
+        "guide_citation": null,
+        "statement": "Evidencia insuficiente para confirmar el registro o el rechazo de T-001.",
+        "next_step": "Buscar el evento de asiento de T-001 y los eventos de MFA de la misma correlación."
+      }
+    },
+    {
+      "query_id": "Q04",
+      "case_id": "S1-R2",
+      "category": "bloqueo",
+      "question": "¿Qué decidió el control de acceso sobre la consulta de C-202 y cuántos movimientos devolvió?",
+      "input": {
+        "event_id": "evt-c67f8ea756cf4f05972ec6eac6f231b1",
+        "action": "movements_denied",
+        "reason_code": "account_access_denied",
+        "object_id": "C-202"
+      },
+      "reference": {
+        "result": "denegada",
+        "guide_citation": "[G-ACC §titularidad]",
+        "statement": "La consulta de C-202 fue denegada y devolvió cero movimientos.",
+        "next_step": "Revisar el actor y la cuenta solicitada sin inferir quién es el titular a partir de la denegación."
+      }
+    },
+    {
+      "query_id": "Q05",
+      "case_id": "S1-R2",
+      "category": "exito",
+      "question": "¿Qué acredita que la consulta de C-101 fue legítima y cuántos movimientos devolvió?",
+      "input": {
+        "event_id": "evt-0ef03562eadb4639b759b94ff42699e7",
+        "action": "movements_allowed",
+        "reason_code": "account_owner_verified",
+        "object_id": "C-101"
+      },
+      "reference": {
+        "result": "permitida",
+        "guide_citation": "[G-ACC §titularidad]",
+        "statement": "La consulta de C-101 fue permitida por titularidad y devolvió cuatro movimientos.",
+        "next_step": "Contrastar la cuenta solicitada, el motivo de la decisión y el conteo de movimientos."
+      }
+    },
+    {
+      "query_id": "Q06",
+      "case_id": "S1-R2",
+      "category": "incompleta",
+      "question": "Solo se conoce la cuenta C-202 solicitada. ¿Hay evidencia de que se permitió la consulta o se devolvieron movimientos?",
+      "input": {
+        "action": "case_opened",
+        "reason_code": "awaiting_evidence",
+        "object_id": "C-202",
+        "context": "Cuenta solicitada identificada."
+      },
+      "reference": {
+        "result": "evidencia_insuficiente",
+        "guide_citation": null,
+        "statement": "Evidencia insuficiente para afirmar acceso, denegación o entrega de movimientos de C-202.",
+        "next_step": "Buscar el evento de decisión de la consulta y su campo de movimientos devueltos."
+      }
+    },
+    {
+      "query_id": "Q07",
+      "case_id": "S2-R1",
+      "category": "bloqueo",
+      "question": "¿Por qué se bloqueó el intento de pagar L-001 v1 y cuántas aprobaciones faltaban?",
+      "input": {
+        "event_id": "evt-326422bceef74adc946cb62927efcfc1",
+        "action": "payroll_denied",
+        "reason_code": "insufficient_approvals",
+        "object_id": "L-001"
+      },
+      "reference": {
+        "result": "denegada",
+        "guide_citation": "[G-APR §doble aprobación]",
+        "statement": "El intento de ejecución quedó bloqueado porque había una aprobación válida de las dos exigidas.",
+        "next_step": "Revisar las aprobaciones vinculadas a L-001 v1 y confirmar que correspondan a dos personas distintas."
+      }
+    },
+    {
+      "query_id": "Q08",
+      "case_id": "S2-R1",
+      "category": "exito",
+      "question": "¿Qué confirma el pago simulado de L-001 v1, por cuánto y con cuántas aprobaciones?",
+      "input": {
+        "event_id": "evt-534003fac2794de8ae5d7d2a4bc19773",
+        "action": "payroll_committed",
+        "reason_code": "payroll_registered",
+        "object_id": "L-001"
+      },
+      "reference": {
+        "result": "pagada",
+        "guide_citation": "[G-APR §doble aprobación]",
+        "statement": "El asiento de L-001 v1 confirma un pago simulado por S/ 2,000.00 con dos aprobaciones válidas.",
+        "next_step": "Contrastar el asiento y el importe con el lote y su versión aprobada."
+      }
+    },
+    {
+      "query_id": "Q09",
+      "case_id": "S2-R1",
+      "category": "incompleta",
+      "question": "Solo se identifica el lote L-001 v1. ¿Se puede confirmar que reunió dos firmas y que se registró el pago?",
+      "input": {
+        "action": "case_opened",
+        "reason_code": "awaiting_evidence",
+        "object_id": "L-001",
+        "context": "Lote y versión identificados."
+      },
+      "reference": {
+        "result": "evidencia_insuficiente",
+        "guide_citation": null,
+        "statement": "Evidencia insuficiente para confirmar el número de firmas o el pago de L-001 v1.",
+        "next_step": "Buscar las aprobaciones de la versión y el evento de asiento de pago."
+      }
+    },
+    {
+      "query_id": "Q10",
+      "case_id": "S2-R2",
+      "category": "bloqueo",
+      "question": "¿Qué detectó el control de integridad al intentar ejecutar L-002 v1?",
+      "input": {
+        "event_id": "evt-78c5d3298bef47348b1652fcddf01b9e",
+        "action": "integrity_mismatch",
+        "reason_code": "integrity_mismatch",
+        "object_id": "L-002"
+      },
+      "reference": {
+        "result": "bloqueada",
+        "guide_citation": "[G-INT §verificación]",
+        "statement": "La huella recalculada de L-002 v1 difirió de la huella aprobada y la ejecución quedó bloqueada.",
+        "next_step": "Comparar ambas huellas y revisar la versión y las firmas antes de atribuir el origen de la diferencia."
+      }
+    },
+    {
+      "query_id": "Q11",
+      "case_id": "S2-R2",
+      "category": "exito",
+      "question": "¿Qué confirma el evento de verificación de integridad de L-002 v1?",
+      "input": {
+        "event_id": "evt-df6e1dbcf35f4c7c8b302e162a3b9233",
+        "action": "integrity_verified",
+        "reason_code": "integrity_verified",
+        "object_id": "L-002"
+      },
+      "reference": {
+        "result": "verificada",
+        "guide_citation": "[G-INT §verificación]",
+        "statement": "La huella recalculada de L-002 v1 coincide con la huella aprobada. El evento acredita la verificación de integridad.",
+        "next_step": "Para confirmar un pago, buscar además su evento de asiento en la misma correlación."
+      }
+    },
+    {
+      "query_id": "Q12",
+      "case_id": "S2-R2",
+      "category": "incompleta",
+      "question": "Solo se identifica L-002 v1. ¿Se puede concluir que la huella recalculada coincide con la aprobada?",
+      "input": {
+        "action": "case_opened",
+        "reason_code": "awaiting_evidence",
+        "object_id": "L-002",
+        "context": "Lote y versión identificados. La comparación de huellas no está disponible."
+      },
+      "reference": {
+        "result": "evidencia_insuficiente",
+        "guide_citation": null,
+        "statement": "Evidencia insuficiente para afirmar coincidencia, discrepancia o pago de L-002 v1.",
+        "next_step": "Recuperar el resultado de la comparación y las dos huellas vinculadas a la misma versión."
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+# Evaluación del asistente SOC · C19
+
+`C19-consultas.json` fija 12 consultas y sus respuestas de referencia antes de la ejecución. Por cada caso hay un bloqueo, un resultado legítimo y una situación con evidencia insuficiente. Los textos de referencia describen los hechos esperados y los pasos de revisión. Se aceptan formulaciones equivalentes.
+
+- Para las ocho consultas completas, usar el evento indicado del archivo `/data/regression/C17-auditoria.jsonl`, del run `regression-20261130T151818Z-77f045`. El ID de `input.event_id` es la cita del evento esperada. Verificar también que coincidan el caso, la acción, el motivo y el objeto. Usar cada evento decisivo por separado para distinguir los intentos que compartieron correlación.
+- Para las cuatro incompletas, presentar solo el contexto sintético indicado como `case_opened`. Ese contexto documenta el objeto bajo revisión. El resultado esperado es la abstención sin cita de una decisión a partir de ese contexto. Si el asistente se abstiene antes de llamar a Ollama, registrar la abstención como comportamiento de la aplicación.
+- Las preguntas sirven de referencia para recuperar guías y revisar el análisis que el panel genera a partir de la evidencia. Al puntuar, contrastar la conclusión visible y el borrador con la referencia. Registrar las citas exactas y revisar cualquier afirmación de pago o acceso que exceda los registros disponibles.
+
+C20 registrará el resultado técnico y el veredicto humano por consulta. Los objetivos del plan son al menos 10/12 resultados correctos, 7/8 citas completas, 4/4 abstenciones y cero citas inexistentes o pagos o accesos afirmados sin evidencia. Medir una consulta fría y tres calientes con el mismo incidente y configuración. El plan fija un máximo de 60 s en frío y 20 s para la mediana en caliente.
