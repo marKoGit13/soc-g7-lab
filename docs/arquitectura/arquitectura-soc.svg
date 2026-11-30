@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="640" viewBox="0 0 1000 640" role="img" aria-labelledby="title desc">
+  <title id="title">Arquitectura del asistente SOC en AWS Academy</title>
+  <desc id="desc">El navegador accede a Streamlit por un túnel SSH. Los controles bancarios generan la auditoría que recibe el panel SOC. El panel recupera una guía Markdown, consulta a Ollama en la red de Docker Compose y presenta el resultado y las citas al analista.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.1" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#385569"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #193346; }
+    .head { font-size: 27px; font-weight: 700; }
+    .sub { font-size: 22px; }
+    .note { font-size: 20px; }
+    .wire { fill: none; stroke: #385569; stroke-width: 3; marker-end: url(#arrow); }
+    .bank { fill: #e9f4ef; stroke: #497e6a; stroke-width: 2; }
+    .soc { fill: #eaf2fa; stroke: #4e7495; stroke-width: 2; }
+  </style>
+  <rect width="1000" height="640" fill="white"/>
+  <rect x="22" y="7" width="954" height="62" rx="9" fill="#fff" stroke="#657c88" stroke-width="2"/>
+  <text x="46" y="46" class="head">Navegador</text>
+  <text x="218" y="45" class="sub">Cliente, personal de planillas o analista SOC</text>
+
+  <rect x="10" y="117" width="980" height="510" rx="14" fill="#f7f9fa" stroke="#6f858f" stroke-width="2.5"/>
+  <text x="36" y="156" class="head">AWS Academy · Amazon EC2</text>
+  <text x="37" y="184" class="note">Ubuntu 24.04 LTS · Docker Compose</text>
+  <path class="wire" d="M560 69 V202"/>
+  <rect x="577" y="78" width="382" height="32" fill="#fff"/>
+  <text x="585" y="101" class="note">Túnel SSH · 127.0.0.1:8501</text>
+  <rect x="37" y="205" width="926" height="58" rx="8" fill="#223e51"/>
+  <text x="59" y="242" style="font-size:26px;font-weight:700;fill:white">Streamlit</text>
+  <text x="201" y="241" style="font-size:22px;fill:white">Interfaz del laboratorio y sesión por rol</text>
+
+  <path class="wire" d="M252 263 V299"/>
+  <path class="wire" d="M749 263 V299"/>
+  <rect class="bank" x="37" y="302" width="420" height="147" rx="8"/>
+  <text x="58" y="337" class="head">Controles bancarios</text>
+  <text x="58" y="371" class="sub">Personas · TOTP y titularidad</text>
+  <text x="58" y="403" class="sub">Empresas · dos firmas por versión</text>
+  <text x="58" y="431" class="sub">y huella SHA-256 antes del pago</text>
+
+  <rect class="soc" x="539" y="302" width="424" height="147" rx="8"/>
+  <text x="560" y="337" class="head">Panel del analista SOC</text>
+  <text x="560" y="371" class="sub">Vincula el evento y la guía.</text>
+  <text x="560" y="401" class="sub">Presenta el resultado y permite</text>
+  <text x="560" y="430" class="sub">guardar el veredicto humano.</text>
+
+  <path class="wire" d="M252 449 V505"/>
+  <text x="60" y="486" class="note">Registra</text>
+  <rect class="bank" x="37" y="509" width="420" height="94" rx="8"/>
+  <text x="58" y="546" class="head">SQLite y auditoría JSONL</text>
+  <text x="58" y="579" class="note">Volumen persistente de la aplicación</text>
+  <path class="wire" d="M457 554 H497 V379 H535"/>
+
+  <path class="wire" d="M635 509 V453"/>
+  <path class="wire" d="M859 505 V453" marker-start="url(#arrow)"/>
+  <rect class="soc" x="539" y="509" width="193" height="94" rx="8"/>
+  <text x="556" y="546" class="head">Guías SOC</text>
+  <text x="556" y="578" class="note">Markdown</text>
+  <rect class="soc" x="748" y="509" width="215" height="94" rx="8"/>
+  <text x="767" y="546" class="head">Ollama local</text>
+  <text x="767" y="578" class="note">Qwen3 de 1,7B</text>
+</svg>
